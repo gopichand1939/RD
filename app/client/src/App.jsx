@@ -438,7 +438,7 @@ export default function App() {
               </div>
               <div style={{ overflowX: 'auto' }}>
                 <table>
-                  <thead><tr><th>ID</th><th>Business</th><th>Locality</th><th>Website</th><th>Contact</th><th>Score</th><th>Stage</th><th></th></tr></thead>
+                  <thead><tr><th>ID</th><th>Business</th><th>Locality</th><th>Website</th><th>LinkedIn</th><th>Contact</th><th>Score</th><th>Stage</th><th></th></tr></thead>
                   <tbody>
                     {prospectsData.items.map(p => (
                       <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedId(p.id)}>
@@ -446,6 +446,11 @@ export default function App() {
                         <td><strong>{p.business_name}</strong></td>
                         <td>{p.locality}</td>
                         <td onClick={e => e.stopPropagation()}>{p.website_url ? <a href={p.website_url} target="_blank" rel="noreferrer">{p.website_url.replace(/^https?:\/\//, '')}</a> : '—'}</td>
+                        <td onClick={e => e.stopPropagation()}>
+                          {p.linkedin_url
+                            ? <a href={p.linkedin_url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>LinkedIn ↗</a>
+                            : <a href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || ''}`)}`} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }}>Find ↗</a>}
+                        </td>
                         <td>{p.public_email || p.public_phone || '—'}</td>
                         <td><span className={`badge ${p.opportunity_score >= 80 ? 'b-green' : p.opportunity_score >= 65 ? 'b-amber' : 'b-gray'}`}>{p.opportunity_score} ({p.priority_classification})</span></td>
                         <td><span className="badge b-blue">{p.pipeline_stage}</span></td>

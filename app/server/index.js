@@ -403,7 +403,7 @@ app.patch('/api/prospects/:id', async (req, res) => {
     const id = Number(req.params.id);
     const allowed = [
       'business_name','country','city','locality','industry','business_category',
-      'google_maps_url','website_url','public_email','public_phone','address',
+      'google_maps_url','website_url','linkedin_url','public_email','public_phone','address',
       'rating','review_count','review_themes','digital_presence','digital_services',
       'operational_opportunities','verified_observations','unverified_hypotheses',
       'score_evidence','score_relevance','score_value','score_feasibility',
@@ -570,6 +570,8 @@ app.post('/api/prospects/:id/audit', async (req, res) => {
       auditRec.booking_tools = ['calendly', 'practo', 'okadoc', 'doctify', 'clinicea', 'pappyjoe', 'zoho', 'typeform', 'jotform', 'fresha', 'setmore'].filter(t => low.includes(t));
       auditRec.chat_tools = ['tawk.to', 'intercom', 'tidio', 'zendesk', 'crisp.chat', 'livechat', 'hubspot'].filter(t => low.includes(t));
       auditRec.socials_found = ['instagram.com', 'facebook.com', 'linkedin.com', 'tiktok.com', 'youtube.com'].filter(s => low.includes(s)).map(s => s.replace('.com', ''));
+      const liMatch = html.match(/https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:company|in|school|showcase)\/[a-zA-Z0-9._~%-]+/i);
+      auditRec.linkedin_url = liMatch ? liMatch[0].replace(/[/"']+$/, '') : '';
       auditRec.has_form = low.includes('<form');
       auditRec.has_book_cta = ['book appointment', 'book now', 'book a consultation', 'schedule'].some(k => low.includes(k));
     } catch (err) {
@@ -601,6 +603,7 @@ app.post('/api/prospects/:id/audit', async (req, res) => {
           digital_services = $2::jsonb,
           verified_observations = $3,
           public_email = CASE WHEN (public_email IS NULL OR public_email = '') AND $4 <> '' THEN $4 ELSE public_email END,
+          linkedin_url = CASE WHEN (linkedin_url IS NULL OR linkedin_url = '') AND $6 <> '' THEN $6 ELSE linkedin_url END,
           updated_at = NOW()
       WHERE id = $5
     `, [
@@ -608,11 +611,50 @@ app.post('/api/prospects/:id/audit', async (req, res) => {
       JSON.stringify({ has_whatsapp: auditRec.has_whatsapp, booking_tools: auditRec.booking_tools, chat_tools: auditRec.chat_tools, has_form: auditRec.has_form, has_book_cta: auditRec.has_book_cta }),
       obs,
       auditRec.emails_found[0] || '',
-      id
+      id,
+      auditRec.linkedin_url || ''
     ]);
 
     await logActivity('audit', 'website_audit', id, `Audited website for ${prospect.business_name}: ${obs}`);
     res.json(ins.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/prospects/:id/find-linkedin', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const pQ = await pool.query('SELECT id, business_name, city, country, website_url, linkedin_url FROM client_acquisition.prospects WHERE id = $1', [id]);
+    if (pQ.rowCount === 0) return res.status(404).json({ error: 'Prospect not found' });
+    const p = pQ.rows[0];
+    const searchUrl = `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || p.country || ''}`.trim())}`;
+
+    if (p.linkedin_url) {
+      return res.json({ ok: true, found: true, linkedin_url: p.linkedin_url, search_url: searchUrl });
+    }
+
+    let foundUrl = '';
+    if (p.website_url) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        const resp = await fetch(p.website_url, {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ClientAcqBot/1.0)' }
+        });
+        clearTimeout(timer);
+        const html = await resp.text();
+        const m = html.match(/https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(?:company|in|school|showcase)\/[a-zA-Z0-9._~%-]+/i);
+        if (m) foundUrl = m[0].replace(/[/"']+$/, '');
+      } catch (_) {}
+    }
+
+    if (foundUrl) {
+      await pool.query('UPDATE client_acquisition.prospects SET linkedin_url = $1, updated_at = NOW() WHERE id = $2', [foundUrl, id]);
+      await logActivity('enrich', 'prospect', id, `Found LinkedIn profile on website: ${foundUrl}`);
+    }
+    res.json({ ok: true, found: Boolean(foundUrl), linkedin_url: foundUrl || null, search_url: searchUrl });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

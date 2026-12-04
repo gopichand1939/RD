@@ -85,6 +85,22 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
     } finally { setBusy(false); }
   }
 
+  async function findLinkedIn() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api(`/api/prospects/${prospectId}/find-linkedin`, { method: 'POST' });
+      await load();
+      onUpdated();
+      if (r.found) {
+        setMsg({ type: 'ok', text: `LinkedIn found & saved: ${r.linkedin_url}` });
+      } else {
+        setMsg({ type: 'ok', text: 'No LinkedIn link embedded on homepage — use "Search LinkedIn" to look up and paste the URL.' });
+      }
+    } catch (e) {
+      setMsg({ type: 'err', text: e.message });
+    } finally { setBusy(false); }
+  }
+
   async function runAi(provider) {
     setBusy(true); setMsg(null);
     try {
@@ -181,6 +197,9 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
                 </span>
                 <span className="badge b-blue">{p.pipeline_stage}</span>
                 {p.website_url && <a href={p.website_url} target="_blank" rel="noreferrer" className="badge b-purple">Website <ExternalLink size={11} /></a>}
+                {p.linkedin_url
+                  ? <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="badge b-blue">LinkedIn <ExternalLink size={11} /></a>
+                  : <a href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || p.country || ''}`)}`} target="_blank" rel="noreferrer" className="badge b-gray">Find LinkedIn <ExternalLink size={11} /></a>}
                 {p.google_maps_url && <a href={p.google_maps_url} target="_blank" rel="noreferrer" className="badge b-gray">Maps <ExternalLink size={11} /></a>}
               </div>
             )}
@@ -227,6 +246,15 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
                   <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Locality</label>
                   <input className="input" value={form.locality || ''} onChange={e => setForm({ ...form, locality: e.target.value })} />
                 </div>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>LinkedIn Profile / Company URL</label>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                    <input className="input" placeholder="https://www.linkedin.com/company/..." value={form.linkedin_url || ''} onChange={e => setForm({ ...form, linkedin_url: e.target.value })} />
+                    <button type="button" className="btn" disabled={busy} onClick={findLinkedIn} style={{ whiteSpace: 'nowrap' }}>
+                      {busy ? 'Scanning...' : 'Scan Website'}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -242,7 +270,7 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
                 <textarea rows={2} className="input" style={{ marginTop: 4 }} value={form.review_themes || ''} onChange={e => setForm({ ...form, review_themes: e.target.value })} />
               </div>
               <button className="btn btn-primary" style={{ marginTop: 10 }} disabled={busy} onClick={() => saveProspect({
-                website_url: form.website_url, public_email: form.public_email, public_phone: form.public_phone,
+                website_url: form.website_url, linkedin_url: form.linkedin_url, public_email: form.public_email, public_phone: form.public_phone,
                 locality: form.locality, verified_observations: form.verified_observations,
                 unverified_hypotheses: form.unverified_hypotheses, review_themes: form.review_themes
               })}>Save Research Profile</button>
