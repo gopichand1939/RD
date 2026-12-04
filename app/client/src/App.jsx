@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, API_BASE } from './api';
 import ProspectDrawer from './components/ProspectDrawer';
 import { buildOutreachTemplate } from './utils/outreachTemplate';
 import {
@@ -112,7 +112,7 @@ export default function App() {
     loadProspects();
     loadPipeline();
 
-    const es = new EventSource('/api/events');
+    const es = new EventSource(`${API_BASE}/api/events`);
     es.addEventListener('connected', () => setSseLive(true));
     es.addEventListener('db_change', () => {
       refreshAll();
@@ -503,9 +503,9 @@ export default function App() {
               <div className="card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <strong>Live Interactive Prototype Showcase</strong>
-                  <a href="/demos/dental_concierge_demo.html" target="_blank" rel="noreferrer" className="btn btn-primary">Open Fullscreen</a>
+                  <a href={`${API_BASE}/demos/dental_concierge_demo.html`} target="_blank" rel="noreferrer" className="btn btn-primary">Open Fullscreen</a>
                 </div>
-                <iframe src="/demos/dental_concierge_demo.html" title="Demo Prototype" style={{ width: '100%', height: 480, border: '1px solid var(--border)', borderRadius: 10 }} />
+                <iframe src={`${API_BASE}/demos/dental_concierge_demo.html`} title="Demo Prototype" style={{ width: '100%', height: 480, border: '1px solid var(--border)', borderRadius: 10 }} />
               </div>
             </div>
           )}

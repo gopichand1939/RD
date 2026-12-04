@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: rd-acquisition-os-api
+    runtime: node
+    rootDir: app
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REALTIME_DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SENDER_NAME
+        value: Gopichand Tummapala | Software Engineer & AI Architect (India)
