@@ -4,3 +4,7 @@ dist/
 build/
 *.log
 .netlify/
+.vercel/
+
+.vercel
+.env*
