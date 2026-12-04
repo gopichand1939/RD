@@ -1,0 +1,21 @@
+{
+  "name": "client-acquisition-command-centre",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dynamic Global Business Intelligence & Client Acquisition Command Centre",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev:server": "node server/index.js",
+    "inspect-db": "node server/inspectDb.js",
+    "migrate": "node server/migrate.js",
+    "seed": "node server/seedFromResearch.js",
+    "build": "cd client && npm run build"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "nodemailer": "^10.6.3",
+    "pg": "^8.13.1"
+  }
+}

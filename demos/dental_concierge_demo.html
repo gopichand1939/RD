@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dubai Dental Clinic — Interactive Client Demo Prototypes</title>
+  <style>
+    :root { --bg:#0b1220; --card:#131c2e; --muted:#8fa3bf; --text:#eef4ff; --accent:#2dd4bf; --accent2:#38bdf8; --warn:#f59e0b; --ok:#22c55e; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:24px; }
+    .wrap { max-width:1050px; margin:0 auto; }
+    h1 { font-size:1.5rem; margin:0 0 6px; }
+    .sub { color:var(--muted); margin-bottom:20px; font-size:0.95rem; }
+    .tabs { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+    .tab { background:var(--card); border:1px solid #26354d; color:var(--text); padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:600; }
+    .tab.active { border-color:var(--accent); background:#132a33; color:var(--accent); }
+    .grid { display:grid; grid-template-columns:1fr 1.15fr; gap:20px; }
+    @media(max-width:820px){ .grid{ grid-template-columns:1fr; } }
+    .card { background:var(--card); border:1px solid #233147; border-radius:12px; padding:18px; }
+    .badge { display:inline-block; padding:3px 9px; border-radius:99px; font-size:0.75rem; font-weight:700; margin-bottom:10px; }
+    .b-warn { background:rgba(245,158,11,.15); color:var(--warn); }
+    .b-ok { background:rgba(34,197,94,.15); color:var(--ok); }
+    label { display:block; font-size:0.85rem; color:var(--muted); margin:10px 0 4px; }
+    select, input, button { width:100%; padding:10px; border-radius:8px; border:1px solid #2c3e59; background:#0d1524; color:var(--text); font-size:0.92rem; }
+    button.primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#06121c; font-weight:700; border:none; margin-top:14px; cursor:pointer; }
+    .output { margin-top:14px; padding:12px; border-radius:8px; background:#0b1422; border-left:3px solid var(--accent); font-size:0.88rem; line-height:1.45; }
+    ul { padding-left:18px; color:#cbd5e1; font-size:0.9rem; line-height:1.5; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dubai Dental Clinics — Interactive Front-Office Prototypes</h1>
+  <div class="sub">Tailored before-and-after demonstrations for our top 3 Priority A prospects (Phase 7).</div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showClinic('klinika', this)">1. Klinika Dental (Al Barsha)</button>
+    <button class="tab" onclick="showClinic('versailles', this)">2. Versailles Dental (DHCC)</button>
+    <button class="tab" onclick="showClinic('munich', this)">3. Munich Dental (Mirdif)</button>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="beforeCard"></div>
+    <div class="card" id="demoCard"></div>
+  </div>
+</div>
+
+<script>
+const clinics = {
+  klinika: {
+    beforeTitle: "Klinika Dental Clinic (Al Barsha) — Observed Gaps",
+    beforeItems: [
+      "SSL certificate hostname mismatch on www.klinika.ae triggers browser warnings.",
+      "Public reviews cite delayed WhatsApp replies during peak hours.",
+      "Isolated billing/pricing confusion & follow-up scheduling friction."
+    ],
+    demoTitle: "After: AI WhatsApp Triage & Transparent Estimate Concierge",
+    fields: [
+      { id: "proc", label: "Select Treatment", type: "select", opts: ["Routine Scaling & Polish (30 min | ~350–500 AED)", "Root Canal Assessment (60 min | ~1,200–2,200 AED)", "Pediatric Checkup (30 min | ~250–400 AED)"] },
+      { id: "ins", label: "Insurance / Payment", type: "select", opts: ["Direct Billing Insurance Check", "Self-Pay (Transparent Estimate First)"] },
+      { id: "slot", label: "Preferred Time", type: "select", opts: ["Today 6:30 PM (Al Barsha)", "Tomorrow 11:00 AM (Al Barsha)", "Saturday 2:00 PM (Al Barsha)"] }
+    ],
+    btn: "Simulate Instant WhatsApp Booking & Pre-Visit Estimate",
+    onRun: (v) => `<strong>Confirmed in &lt;15 sec:</strong> Booked <em>${v.proc}</em> for <strong>${v.slot}</strong> (${v.ins}).<br>Automated WhatsApp sent with transparent fee range, Google Maps pin, and 7-day post-visit follow-up scheduled.`
+  },
+  versailles: {
+    beforeTitle: "Versailles Dental Clinic (DHCC) — Observed Gaps",
+    beforeItems: [
+      "No WhatsApp link, no live chat, and no self-service slot booking on homepage.",
+      "After-hours implant & Invisalign leads must wait for next-day email/phone callback.",
+      "High-ticket medical-tourism prospects drop off before reaching coordinator."
+    ],
+    demoTitle: "After: 24/7 Implant & Invisalign Pre-Qualification Concierge",
+    fields: [
+      { id: "proc", label: "Treatment Interest", type: "select", opts: ["Same-Day Dental Implants", "Invisalign Clear Aligners", "Full Smile Makeover / Veneers"] },
+      { id: "lang", label: "Preferred Language", type: "select", opts: ["English", "French", "Arabic"] },
+      { id: "plan", label: "Payment Preference", type: "select", opts: ["0% Monthly Installment Plan Info", "Standard Consultation"] }
+    ],
+    btn: "Qualify Lead & Lock Specialist Slot",
+    onRun: (v) => `<strong>24/7 Lead Captured (${v.lang}):</strong> Pre-qualified for <em>${v.proc}</em> (${v.plan}).<br>Specialist slot reserved in DHCC + coordinator alerted with patient brief before morning opening.`
+  },
+  munich: {
+    beforeTitle: "Munich Dental Clinic (Mirdif) — Observed Gaps",
+    beforeItems: [
+      "Homepage has no contact form, no Book CTA, and no self-service scheduler.",
+      "Staff feedback highlights high-pressure front-desk scheduling & emergency coordination.",
+      "Last-minute cancellations require manual phone calls to refill."
+    ],
+    demoTitle: "After: Smart Emergency Triage & 1-Click Waitlist Backfill",
+    fields: [
+      { id: "urgency", label: "Patient Triage", type: "select", opts: ["Urgent Toothache / Emergency (Flag Duty Dentist)", "Routine Checkup / Hygiene (Auto-Schedule)"] },
+      { id: "cancel", label: "Simulate Cancellation Event", type: "select", opts: ["4:00 PM Slot Cancelled in Mirdif", "6:30 PM Slot Cancelled in SZR"] }
+    ],
+    btn: "Run Triage + Waitlist Backfill Simulation",
+    onRun: (v) => `<strong>Automated Backfill Triggered:</strong> ${v.urgency} routed.<br>For <em>${v.cancel}</em>: WhatsApp blast sent to top 5 matching waitlist patients — Slot claimed in 3m 40s with zero front-desk phone calls.`
+  }
+};
+
+function showClinic(key, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  const c = clinics[key];
+  document.getElementById('beforeCard').innerHTML = `
+    <span class="badge b-warn">BEFORE (VERIFIED AUDIT)</span>
+    <h3>${c.beforeTitle}</h3>
+    <ul>${c.beforeItems.map(i => `<li>${i}</li>`).join('')}</ul>
+  `;
+  document.getElementById('demoCard').innerHTML = `
+    <span class="badge b-ok">AFTER (INTERACTIVE PROTOTYPE)</span>
+    <h3>${c.demoTitle}</h3>
+    ${c.fields.map(f => `
+      <label>${f.label}</label>
+      <select id="f_${f.id}">${f.opts.map(o => `<option>${o}</option>`).join('')}</select>
+    `).join('')}
+    <button class="primary" onclick="runSim('${key}')">${c.btn}</button>
+    <div class="output" id="simOut" style="display:none;"></div>
+  `;
+}
+
+function runSim(key) {
+  const c = clinics[key];
+  const vals = {};
+  c.fields.forEach(f => vals[f.id] = document.getElementById('f_' + f.id).value);
+  const out = document.getElementById('simOut');
+  out.innerHTML = c.onRun(vals);
+  out.style.display = 'block';
+}
+
+showClinic('klinika');
+</script>
+</body>
+</html>
