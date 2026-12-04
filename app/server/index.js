@@ -979,7 +979,11 @@ app.get('*', (req, res, next) => {
   res.status(200).send('API server running. Start Vite dev server or run npm run build in app/client.');
 });
 
-initRealtimeListener();
-app.listen(PORT, () => {
-  console.log(`Command Centre API listening on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  initRealtimeListener();
+  app.listen(PORT, () => {
+    console.log(`Command Centre API listening on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = { app };
