@@ -2,7 +2,7 @@
 
 [build]
   base = "app/client"
-  command = "npm install && npm run build"
+  command = "npm install --include=dev && npm run build"
   publish = "dist"
 
 [[redirects]]
