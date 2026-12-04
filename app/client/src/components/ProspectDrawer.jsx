@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { buildOutreachTemplate } from '../utils/outreachTemplate';
+import { buildOutreachTemplate, buildLinkedInTemplate } from '../utils/outreachTemplate';
 import { X, Globe, Sparkles, Sliders, Wrench, Send, Trash2, CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
 
 const STAGES = [
@@ -162,6 +162,16 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
     } finally { setBusy(false); }
   }
 
+  function openLinkedInWithDraft(customBody) {
+    const text = customBody || buildLinkedInTemplate(p);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    const url = p?.linkedin_url || `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p?.business_name || ''} ${p?.city || p?.country || ''}`.trim())}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setMsg({ type: 'ok', text: `Copied ${text.length}-char LinkedIn draft to clipboard & opened LinkedIn! Just press Ctrl+V in LinkedIn Message.` });
+  }
+
   async function deleteProspect() {
     if (!window.confirm(`Permanently delete ${data?.prospect?.business_name}? This cannot be undone.`)) return;
     setBusy(true);
@@ -200,6 +210,9 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
                 {p.linkedin_url
                   ? <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="badge b-blue">LinkedIn <ExternalLink size={11} /></a>
                   : <a href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || p.country || ''}`)}`} target="_blank" rel="noreferrer" className="badge b-gray">Find LinkedIn <ExternalLink size={11} /></a>}
+                <button type="button" className="badge b-green" style={{ border: 'none', cursor: 'pointer' }} onClick={() => openLinkedInWithDraft()}>
+                  Copy DM & Open LinkedIn ↗
+                </button>
                 {p.google_maps_url && <a href={p.google_maps_url} target="_blank" rel="noreferrer" className="badge b-gray">Maps <ExternalLink size={11} /></a>}
               </div>
             )}
@@ -401,7 +414,17 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
                 Sender: <strong>{health?.integrations?.smtpUser || 'devteamgopi@gmail.com'}</strong> ({health?.integrations?.smtp ? 'Gmail SMTP Ready' : 'SMTP Not Configured'})
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 1fr', gap: 8, marginTop: 8 }}>
-                <select value={outreachForm.channel} onChange={e => setOutreachForm({ ...outreachForm, channel: e.target.value })}>
+                <select value={outreachForm.channel} onChange={e => {
+                  const ch = e.target.value;
+                  if (ch === 'LinkedIn') {
+                    setOutreachForm({ ...outreachForm, channel: ch, message_body: buildLinkedInTemplate(p) });
+                  } else if (ch === 'Email') {
+                    const tpl = buildOutreachTemplate(p);
+                    setOutreachForm({ ...outreachForm, channel: ch, subject: tpl.subject, message_body: tpl.body });
+                  } else {
+                    setOutreachForm({ ...outreachForm, channel: ch });
+                  }
+                }}>
                   <option>Email</option>
                   <option>LinkedIn</option>
                   <option>WhatsApp</option>
@@ -411,7 +434,12 @@ export default function ProspectDrawer({ prospectId, onClose, onUpdated, health 
               </div>
               <textarea rows={7} className="input" style={{ marginTop: 8 }} value={outreachForm.message_body} onChange={e => setOutreachForm({ ...outreachForm, message_body: e.target.value })} />
               {msg && <div className={msg.type === 'err' ? 'alert-err' : 'alert-ok'} style={{ marginTop: 8 }}>{msg.text}</div>}
-              <button className="btn btn-primary" style={{ marginTop: 8 }} disabled={busy} onClick={createDraft}>Save Outreach Draft</button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                <button className="btn btn-primary" disabled={busy} onClick={createDraft}>Save Outreach Draft</button>
+                <button type="button" className="btn" onClick={() => openLinkedInWithDraft(outreachForm.channel === 'LinkedIn' ? outreachForm.message_body : buildLinkedInTemplate(p))}>
+                  Copy Draft & Open LinkedIn ↗
+                </button>
+              </div>
             </div>
 
             {data.outreach?.map(o => (

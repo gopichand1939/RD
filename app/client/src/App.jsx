@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, API_BASE } from './api';
 import ProspectDrawer from './components/ProspectDrawer';
-import { buildOutreachTemplate } from './utils/outreachTemplate';
+import { buildOutreachTemplate, buildLinkedInTemplate } from './utils/outreachTemplate';
 import {
   LayoutDashboard, Globe2, Flag, Factory, MapPin, Database, Microscope, ShieldCheck,
   Sparkles, Target, Wrench, MonitorPlay, Send, FileText, Kanban, BarChart3, Settings,
@@ -446,10 +446,25 @@ export default function App() {
                         <td><strong>{p.business_name}</strong></td>
                         <td>{p.locality}</td>
                         <td onClick={e => e.stopPropagation()}>{p.website_url ? <a href={p.website_url} target="_blank" rel="noreferrer">{p.website_url.replace(/^https?:\/\//, '')}</a> : '—'}</td>
-                        <td onClick={e => e.stopPropagation()}>
+                        <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                           {p.linkedin_url
                             ? <a href={p.linkedin_url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>LinkedIn ↗</a>
                             : <a href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || ''}`)}`} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }}>Find ↗</a>}
+                          {' '}
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ padding: '2px 6px', fontSize: '0.7rem', marginLeft: 4 }}
+                            title="Copy <750-char LinkedIn draft & open LinkedIn"
+                            onClick={() => {
+                              const dm = buildLinkedInTemplate(p);
+                              navigator.clipboard?.writeText(dm).catch(() => {});
+                              const u = p.linkedin_url || `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${p.business_name} ${p.city || ''}`)}`;
+                              window.open(u, '_blank', 'noopener,noreferrer');
+                            }}
+                          >
+                            DM ↗
+                          </button>
                         </td>
                         <td>{p.public_email || p.public_phone || '—'}</td>
                         <td><span className={`badge ${p.opportunity_score >= 80 ? 'b-green' : p.opportunity_score >= 65 ? 'b-amber' : 'b-gray'}`}>{p.opportunity_score} ({p.priority_classification})</span></td>
