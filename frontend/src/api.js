@@ -1,4 +1,6 @@
-export const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+import { APP_CONFIG } from './config';
+
+export const API_BASE = APP_CONFIG.apiBase;
 
 export async function api(path, options = {}) {
   const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
