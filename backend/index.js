@@ -1028,17 +1028,27 @@ app.post('/api/shopping/extract', async (req, res) => {
   try {
     const { url } = req.body || {};
     if (!url || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Valid http/https product URL is required' });
-    const platform = /flipkart/i.test(url) ? 'Flipkart' : /ajio/i.test(url) ? 'AJIO' : /amazon/i.test(url) ? 'Amazon' : /myntra/i.test(url) ? 'Myntra' : 'Web';
+    let platform = /flipkart/i.test(url) ? 'Flipkart' : /ajio/i.test(url) ? 'AJIO' : /(amazon|amzn\.in|amzn\.to)/i.test(url) ? 'Amazon' : /myntra/i.test(url) ? 'Myntra' : 'Web';
     let product_name = '', image_url = '', price_inr = 0, product_type = 'Apparel', size = 'L';
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
+      const timer = setTimeout(() => controller.abort(), 12000);
       const r = await fetch(url, {
         signal: controller.signal,
         redirect: 'follow',
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' }
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-IN,en;q=0.9',
+        }
       });
       clearTimeout(timer);
+      if (r.url) {
+        if (/flipkart/i.test(r.url)) platform = 'Flipkart';
+        else if (/ajio/i.test(r.url)) platform = 'AJIO';
+        else if (/amazon/i.test(r.url)) platform = 'Amazon';
+        else if (/myntra/i.test(r.url)) platform = 'Myntra';
+      }
       const html = await r.text();
       const ldMatches = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
       for (const m of ldMatches) {
@@ -1053,15 +1063,32 @@ app.post('/api/shopping/extract', async (req, res) => {
         } catch (_) {}
       }
       if (!product_name) {
+        const amzTitle = (html.match(/<span[^>]*id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i) || [])[1]?.trim();
         const ogT = (html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/i) || [])[1];
-        const t = ogT || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || '';
+        const t = amzTitle || ogT || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || '';
         if (t && !/access denied/i.test(t)) product_name = t;
       }
+      if (product_name) {
+        product_name = product_name
+          .replace(/&#x27;|&#39;/g, "'")
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+          .replace(/\s*:\s*Amazon\.in:.*$/i, '')
+          .trim();
+      }
       if (!image_url) {
-        image_url = (html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["']/i) || [])[1] || '';
+        image_url =
+          (html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["']/i) || [])[1] ||
+          (html.match(/data-old-hires=["'](https:[^"']+)["']/i) || [])[1] ||
+          (html.match(/"hiRes"\s*:\s*"(https:[^"]+)"/) || [])[1] ||
+          (html.match(/"large"\s*:\s*"(https:[^"]+)"/) || [])[1] ||
+          (html.match(/id=["']landingImage["'][^>]*src=["'](https:[^"']+)["']/i) || [])[1] ||
+          (html.match(/<meta[^>]*name=["']twitter:image["'][^>]*content=["']([^"']*)["']/i) || [])[1] ||
+          '';
       }
       if (!price_inr) {
-        const pm = html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
+        const amzP = html.match(/class=["']a-price-whole["'][^>]*>([0-9,]+)/i);
+        const pm = amzP || html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
         if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
       }
       if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
