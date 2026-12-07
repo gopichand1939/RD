@@ -13,6 +13,12 @@ function extractUrlsFromText(text) {
   return [...new Set(matches.map(u => u.replace(/[),.;]+$/, '')))];
 }
 
+function shortProductName(name, maxWords = 2) {
+  const words = String(name || '').replace(/[|()\-:]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return 'Item';
+  return words.slice(0, maxWords).join(' ');
+}
+
 function getCategoryGroup(item) {
   const txt = `${item.product_type || ''} ${item.product_name || ''}`.toLowerCase();
   if (/(pant|trouser|jean|chino|cargo|jogger|bottomwear|short)/i.test(txt)) return 'Pants & Bottomwear';
@@ -566,7 +572,7 @@ export default function ShoppingPage() {
                             />
                           ) : '—'}
                         </td>
-                        <td><strong>{item.product_name}</strong></td>
+                        <td title={item.product_name} style={{ whiteSpace: 'nowrap' }}><strong>{shortProductName(item.product_name, 2)}</strong></td>
                         <td><span className="badge b-purple">{item.product_type}</span></td>
                         <td><span className="badge b-blue">{item.platform}</span></td>
                         <td style={{ fontWeight: 700, color: isIncluded ? 'var(--green)' : 'var(--muted)', textDecoration: isIncluded ? 'none' : 'line-through' }}>
@@ -642,7 +648,7 @@ export default function ShoppingPage() {
                       />
                     ) : '—'}
                   </td>
-                  <td><strong>{item.product_name}</strong></td>
+                  <td title={item.product_name} style={{ whiteSpace: 'nowrap' }}><strong>{shortProductName(item.product_name, 2)}</strong></td>
                   <td><span className="badge b-purple">{getCategoryGroup(item)}</span></td>
                   <td><strong>{item.size}</strong></td>
                   <td style={{ fontWeight: 700, color: 'var(--green)' }}>₹{Number(item.price_inr || 0).toLocaleString('en-IN')}</td>
