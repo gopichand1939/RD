@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ExternalLink, Plus, Trash2, ShoppingBag, Sparkles, LayoutGrid, List } from 'lucide-react';
+import { ExternalLink, Plus, Trash2, ShoppingBag, Sparkles, LayoutGrid, List, Link2 } from 'lucide-react';
 
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Free Size'];
 const STATUSES = ['Wishlist', 'In Cart', 'Purchased'];
@@ -12,6 +12,8 @@ export default function ShoppingPage() {
   const [sortBy, setSortBy] = useState('order'); // 'order' | 'price_asc' | 'price_desc' | 'platform'
   const [platformFilter, setPlatformFilter] = useState('All');
   const [urlInput, setUrlInput] = useState('');
+  const [autoAdd, setAutoAdd] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -30,17 +32,63 @@ export default function ShoppingPage() {
 
   useEffect(() => { load(); }, []);
 
-  async function handleExtract(e) {
-    e.preventDefault();
-    if (!urlInput.trim()) return;
-    setBusy(true); setMsg(null);
+  async function processUrl(rawUrl, forceAutoAdd = autoAdd) {
+    const clean = (rawUrl || '').trim();
+    const match = clean.match(/https?:\/\/[^\s"'<>]+/i);
+    const targetUrl = match ? match[0] : '';
+    if (!targetUrl) {
+      setMsg({ type: 'err', text: 'Please paste or drop a valid http/https product link.' });
+      return;
+    }
+    setUrlInput(targetUrl);
+    setBusy(true);
+    setMsg({ type: 'ok', text: `Auto-fetching product details from ${targetUrl}...` });
     try {
-      const res = await api('/api/shopping/extract', { method: 'POST', body: { url: urlInput.trim() } });
-      setDraft(res);
-      setMsg({ type: 'ok', text: 'Extracted product details! Review size/price and click Save to List.' });
+      const extracted = await api('/api/shopping/extract', { method: 'POST', body: { url: targetUrl } });
+      if (forceAutoAdd) {
+        const saved = await api('/api/shopping', {
+          method: 'POST',
+          body: {
+            ...extracted,
+            product_name: extracted.product_name || 'New Product (Edit Name)',
+          }
+        });
+        setItems(prev => {
+          const exists = prev.some(x => x.id === saved.id);
+          return exists ? prev.map(x => x.id === saved.id ? saved : x) : [...prev, saved];
+        });
+        setUrlInput('');
+        setDraft(null);
+        setMsg({ type: 'ok', text: `Auto-fetched & added "${saved.product_name}" (${saved.platform}) to your list!` });
+      } else {
+        setDraft(extracted);
+        setMsg({ type: 'ok', text: 'Extracted product details! Review and click Save to List.' });
+      }
     } catch (e) {
       setMsg({ type: 'err', text: e.message });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handlePaste(e) {
+    const pasted = e.clipboardData?.getData('text') || '';
+    if (/https?:\/\//i.test(pasted)) {
+      e.preventDefault();
+      processUrl(pasted, autoAdd);
+    }
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setIsDragging(false);
+    const dropped =
+      e.dataTransfer?.getData('text/uri-list') ||
+      e.dataTransfer?.getData('text/plain') ||
+      '';
+    if (dropped) {
+      processUrl(dropped, autoAdd);
+    }
   }
 
   async function handleSaveDraft(e) {
@@ -92,41 +140,65 @@ export default function ShoppingPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Summary KPIs */}
-      <div className="grid-4">
-        <div className="metric-card">
+      {/* Flex KPI Bar */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <div className="metric-card" style={{ flex: '1 1 180px' }}>
           <div className="metric-lbl">Total Products</div>
           <div className="metric-val">{filtered.length}</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card" style={{ flex: '1 1 180px' }}>
           <div className="metric-lbl">Total List Cost</div>
           <div className="metric-val" style={{ color: 'var(--accent)' }}>₹{totalCost.toLocaleString('en-IN')}</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card" style={{ flex: '1 1 180px' }}>
           <div className="metric-lbl">Purchased Cost</div>
           <div className="metric-val" style={{ color: 'var(--green)' }}>₹{purchasedCost.toLocaleString('en-IN')}</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card" style={{ flex: '1 1 180px' }}>
           <div className="metric-lbl">Platforms</div>
           <div className="metric-val">{Math.max(0, platforms.length - 1)}</div>
         </div>
       </div>
 
-      {/* Add Product by URL */}
-      <div className="card">
-        <strong style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-          <ShoppingBag size={16} /> Add Product from Any Platform (Flipkart, AJIO, Amazon, Myntra)
-        </strong>
-        <form onSubmit={handleExtract} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            className="input"
-            style={{ flex: 1, minWidth: 260 }}
-            placeholder="Paste product link (e.g. https://dl.flipkart.com/s/... or https://www.ajio.com/...)"
-            value={urlInput}
-            onChange={e => setUrlInput(e.target.value)}
-          />
+      {/* Drag & Drop / Instant Paste Product Extractor */}
+      <div
+        className="card"
+        onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        style={{
+          border: isDragging ? '2px dashed var(--accent)' : '1px solid var(--border)',
+          background: isDragging ? 'rgba(56, 189, 248, 0.08)' : undefined,
+          transition: 'all 0.15s ease'
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+          <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ShoppingBag size={16} /> Drop or Paste Any Product Link (Auto-Fetch & Auto-Add)
+          </strong>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--muted)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={autoAdd} onChange={e => setAutoAdd(e.target.checked)} />
+            Auto-fetch &amp; add immediately on paste/drop
+          </label>
+        </div>
+
+        <form
+          onSubmit={e => { e.preventDefault(); processUrl(urlInput, autoAdd); }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          <div style={{ flex: '1 1 300px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Link2 size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            <input
+              className="input"
+              style={{ width: '100%' }}
+              placeholder="Drag & drop a link here or paste URL (Flipkart, AJIO, Amazon, Myntra)..."
+              value={urlInput}
+              onPaste={handlePaste}
+              onChange={e => setUrlInput(e.target.value)}
+            />
+          </div>
           <button className="btn btn-primary" disabled={busy}>
-            <Sparkles size={14} /> {busy ? 'Extracting...' : 'Extract Details'}
+            <Sparkles size={14} /> {busy ? 'Fetching...' : autoAdd ? 'Fetch & Add' : 'Extract Preview'}
           </button>
         </form>
 
@@ -134,30 +206,30 @@ export default function ShoppingPage() {
 
         {draft && (
           <form onSubmit={handleSaveDraft} style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="grid-3" style={{ gap: 10 }}>
-              <div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ flex: '2 1 220px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Product Name</label>
                 <input className="input" required value={draft.product_name} onChange={e => setDraft({ ...draft, product_name: e.target.value })} />
               </div>
-              <div>
+              <div style={{ flex: '1 1 140px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Type</label>
                 <input className="input" value={draft.product_type} onChange={e => setDraft({ ...draft, product_type: e.target.value })} />
               </div>
-              <div>
+              <div style={{ flex: '1 1 120px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Platform</label>
                 <input className="input" value={draft.platform} onChange={e => setDraft({ ...draft, platform: e.target.value })} />
               </div>
-              <div>
+              <div style={{ flex: '1 1 110px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Price (₹)</label>
                 <input className="input" type="number" value={draft.price_inr} onChange={e => setDraft({ ...draft, price_inr: e.target.value })} />
               </div>
-              <div>
+              <div style={{ flex: '1 1 110px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Size</label>
                 <select value={draft.size} onChange={e => setDraft({ ...draft, size: e.target.value })}>
                   {SIZES.map(s => <option key={s}>{s}</option>)}
                 </select>
               </div>
-              <div>
+              <div style={{ flex: '2 1 220px' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Image URL</label>
                 <input className="input" value={draft.image_url} onChange={e => setDraft({ ...draft, image_url: e.target.value })} />
               </div>
@@ -170,7 +242,7 @@ export default function ShoppingPage() {
         )}
       </div>
 
-      {/* Controls Bar */}
+      {/* Flex Controls Bar */}
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Platform:</span>
@@ -178,7 +250,7 @@ export default function ShoppingPage() {
             <button key={pl} className={`btn ${platformFilter === pl ? 'btn-primary' : ''}`} onClick={() => setPlatformFilter(pl)}>{pl}</button>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <select style={{ width: 170 }} value={sortBy} onChange={e => setSortBy(e.target.value)}>
             <option value="order">Sort: Saved Order</option>
             <option value="price_asc">Price: Low to High</option>
@@ -190,38 +262,49 @@ export default function ShoppingPage() {
         </div>
       </div>
 
-      {/* Tile View */}
+      {/* Flex Tile View */}
       {!loading && view === 'tiles' && (
-        <div className="grid-3" style={{ gap: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
           {filtered.map((item, idx) => (
-            <div key={item.id} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div
+              key={item.id}
+              className="card"
+              style={{
+                flex: '1 1 280px',
+                maxWidth: '420px',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 10
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span className="badge b-blue">#{idx + 1} • {item.platform}</span>
                   <span className="badge b-purple">{item.product_type}</span>
                 </div>
-                <div style={{ width: '100%', height: 220, borderRadius: 10, overflow: 'hidden', background: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                <div style={{ width: '100%', height: 220, borderRadius: 10, overflow: 'hidden', background: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {item.image_url ? (
                     <img src={item.image_url} alt={item.product_name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                   ) : (
                     <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No image</span>
                   )}
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35, marginBottom: 6 }}>{item.product_name}</div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--green)', marginBottom: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35 }}>{item.product_name}</div>
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--green)' }}>
                   ₹{Number(item.price_inr || 0).toLocaleString('en-IN')}
                 </div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div className="grid-2" style={{ gap: 8 }}>
-                  <div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 100px' }}>
                     <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>Size</label>
                     <select value={item.size || 'L'} onChange={e => updateItem(item.id, { size: e.target.value })}>
                       {SIZES.map(s => <option key={s}>{s}</option>)}
                     </select>
                   </div>
-                  <div>
+                  <div style={{ flex: '1 1 110px' }}>
                     <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>Status</label>
                     <select value={item.status || 'Wishlist'} onChange={e => updateItem(item.id, { status: e.target.value })}>
                       {STATUSES.map(st => <option key={st}>{st}</option>)}
