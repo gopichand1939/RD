@@ -4,12 +4,12 @@
   "private": true,
   "description": "Dynamic Global Business Intelligence & Client Acquisition Command Centre",
   "scripts": {
-    "start": "node server/index.js",
-    "dev:server": "node server/index.js",
-    "inspect-db": "node server/inspectDb.js",
-    "migrate": "node server/migrate.js",
-    "seed": "node server/seedFromResearch.js",
-    "build": "cd client && npm run build"
+    "start": "node index.js",
+    "dev:server": "node index.js",
+    "inspect-db": "node inspectDb.js",
+    "migrate": "node migrate.js",
+    "seed": "node seedFromResearch.js",
+    "build": "cd ../frontend && npm run build"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -1,6 +1,6 @@
 const path = require('path');
 const fs = require('fs');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const express = require('express');
 const cors = require('cors');
@@ -27,10 +27,10 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 
 // Serve interactive demos from workspace /demos
-app.use('/demos', express.static(path.join(__dirname, '..', '..', 'demos')));
+app.use('/demos', express.static(path.join(__dirname, '..', 'demos')));
 
 // Serve built React frontend if present
-const clientDist = path.join(__dirname, '..', 'client', 'dist');
+const clientDist = path.join(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
 }
@@ -138,7 +138,7 @@ app.post('/api/settings/send-test-email', async (req, res) => {
 
 app.post('/api/settings/keys', async (req, res) => {
   const { googlePlacesApiKey, geminiApiKey, anthropicApiKey } = req.body || {};
-  const envPath = path.join(__dirname, '..', '.env');
+  const envPath = path.join(__dirname, '.env');
   let lines = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8').split(/\r?\n/) : [];
   const updateKey = (key, val) => {
     if (typeof val !== 'string' || !val.trim()) return;

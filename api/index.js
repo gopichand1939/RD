@@ -1,2 +1,2 @@
-const { app } = require('../app/server/index');
+const { app } = require('../backend/index');
 module.exports = app;

@@ -95,7 +95,7 @@ async function seed() {
       `, ind);
     }
 
-    const csvPath = path.join(__dirname, '..', '..', 'data', 'master_prospects.csv');
+    const csvPath = path.join(__dirname, '..', 'data', 'master_prospects.csv');
     const lines = fs.readFileSync(csvPath, 'utf8').split(/\r?\n/).filter(Boolean);
     const headers = parseCsvLine(lines[0]);
 

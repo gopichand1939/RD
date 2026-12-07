@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, API_BASE } from './api';
 import ProspectDrawer from './components/ProspectDrawer';
-import ShoppingPage from './components/ShoppingPage';
+import ShoppingPage from './pages/ShoppingPage';
 import { buildOutreachTemplate, buildLinkedInTemplate } from './utils/outreachTemplate';
 import {
   LayoutDashboard, Globe2, Flag, Factory, MapPin, Database, Microscope, ShieldCheck,

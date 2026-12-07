@@ -2,7 +2,7 @@ services:
   - type: web
     name: rd-acquisition-os-api
     runtime: node
-    rootDir: app
+    rootDir: backend
     plan: free
     buildCommand: npm install
     startCommand: npm start

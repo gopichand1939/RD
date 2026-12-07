@@ -1,5 +1,5 @@
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { Pool, Client } = require('pg');
 
 const dbUrl = process.env.DATABASE_URL;
@@ -9,14 +9,28 @@ let pool = null;
 if (dbUrl) {
   pool = new Pool({
     connectionString: dbUrl,
-    max: 10,
-    idleTimeoutMillis: 30000,
+    max: process.env.VERCEL ? 1 : 2,
+    idleTimeoutMillis: 5000,
     connectionTimeoutMillis: 8000,
   });
 
   pool.on('error', (err) => {
     console.error('[PG Pool Error]', err.message);
   });
+
+  // Retry transient "too many clients" errors briefly instead of failing the UI
+  const origQuery = pool.query.bind(pool);
+  pool.query = async (...args) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await origQuery(...args);
+      } catch (err) {
+        const isTooMany = err && /too many clients/i.test(err.message || '');
+        if (!isTooMany || attempt === 2) throw err;
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      }
+    }
+  };
 }
 
 async function checkHealth() {
