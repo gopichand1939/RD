@@ -8,6 +8,11 @@ import {
 const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '28', '30', '32', '34', '36', 'Free Size'];
 const STATUSES = ['Wishlist', 'In Cart', 'Purchased'];
 
+function extractUrlsFromText(text) {
+  const matches = (text || '').match(/https?:\/\/[^\s"'<>]+/gi) || [];
+  return [...new Set(matches.map(u => u.replace(/[),.;]+$/, '')))];
+}
+
 function getCategoryGroup(item) {
   const txt = `${item.product_type || ''} ${item.product_name || ''}`.toLowerCase();
   if (/(pant|trouser|jean|chino|cargo|jogger|bottomwear|short)/i.test(txt)) return 'Pants & Bottomwear';
@@ -47,14 +52,51 @@ export default function ShoppingPage() {
 
   useEffect(() => { load(); }, []);
 
-  async function processUrl(rawUrl, forceAutoAdd = autoAdd) {
-    const clean = (rawUrl || '').trim();
-    const match = clean.match(/https?:\/\/[^\s"'<>]+/i);
-    const targetUrl = match ? match[0] : '';
-    if (!targetUrl) {
-      setMsg({ type: 'err', text: 'Please paste or drop a valid http/https product link.' });
+  async function processUrl(rawText, forceAutoAdd = autoAdd) {
+    const urls = extractUrlsFromText(rawText);
+    if (!urls.length) {
+      setMsg({ type: 'err', text: 'Please paste or drop at least one valid http/https product link.' });
       return;
     }
+
+    if (urls.length > 1) {
+      setUrlInput(rawText);
+      setBusy(true);
+      setDraft(null);
+      let addedCount = 0;
+      const failed = [];
+      for (let i = 0; i < urls.length; i++) {
+        const u = urls[i];
+        setMsg({ type: 'ok', text: `Bulk extracting ${i + 1}/${urls.length}: ${u}...` });
+        try {
+          const extracted = await api('/api/shopping/extract', { method: 'POST', body: { url: u } });
+          const saved = await api('/api/shopping', {
+            method: 'POST',
+            body: {
+              ...extracted,
+              product_name: extracted.product_name || 'New Product (Edit Name)',
+            }
+          });
+          setItems(prev => {
+            const exists = prev.some(x => x.id === saved.id);
+            return exists ? prev.map(x => x.id === saved.id ? saved : x) : [...prev, saved];
+          });
+          addedCount++;
+        } catch (err) {
+          failed.push(`${u} (${err.message})`);
+        }
+      }
+      setBusy(false);
+      if (addedCount > 0) setUrlInput('');
+      if (failed.length) {
+        setMsg({ type: 'err', text: `Added ${addedCount}/${urls.length} products. Failed: ${failed.join(' | ')}` });
+      } else {
+        setMsg({ type: 'ok', text: `Bulk extracted & organized ${addedCount}/${urls.length} products into your Buy List!` });
+      }
+      return;
+    }
+
+    const targetUrl = urls[0];
     setUrlInput(targetUrl);
     setBusy(true);
     setMsg({ type: 'ok', text: `Auto-fetching product details & size chart from ${targetUrl}...` });
@@ -88,9 +130,10 @@ export default function ShoppingPage() {
 
   function handlePaste(e) {
     const pasted = e.clipboardData?.getData('text') || '';
-    if (/https?:\/\//i.test(pasted)) {
+    const urls = extractUrlsFromText(pasted);
+    if (urls.length && autoAdd) {
       e.preventDefault();
-      processUrl(pasted, autoAdd);
+      processUrl(pasted, true);
     }
   }
 
@@ -325,7 +368,7 @@ export default function ShoppingPage() {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
           <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ShoppingBag size={16} /> Drop or Paste Any Shirt / Pant Link (Auto-Fetch &amp; Auto-Add)
+            <ShoppingBag size={16} /> Drop or Paste Single / Bulk Links or WhatsApp Messages
           </strong>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--muted)', cursor: 'pointer' }}>
             <input type="checkbox" checked={autoAdd} onChange={e => setAutoAdd(e.target.checked)} />
@@ -335,22 +378,35 @@ export default function ShoppingPage() {
 
         <form
           onSubmit={e => { e.preventDefault(); processUrl(urlInput, autoAdd); }}
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}
         >
-          <div style={{ flex: '1 1 300px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Link2 size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-            <input
+          <div style={{ flex: '1 1 300px', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <Link2 size={16} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 10 }} />
+            <textarea
               className="input"
-              style={{ width: '100%' }}
-              placeholder="Drag & drop a link here or paste URL (Flipkart, AJIO, Amazon, Myntra)..."
+              rows={extractUrlsFromText(urlInput).length > 1 ? 4 : 2}
+              style={{ width: '100%', resize: 'vertical' }}
+              placeholder={"Paste 1 link or bulk WhatsApp messages, e.g.:\n[12/3, 3:01 PM] Cynic: https://amzn.in/d/..."}
               value={urlInput}
               onPaste={handlePaste}
               onChange={e => setUrlInput(e.target.value)}
             />
           </div>
-          <button className="btn btn-primary" disabled={busy}>
-            <Sparkles size={14} /> {busy ? 'Fetching...' : autoAdd ? 'Fetch & Add' : 'Extract Preview'}
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+            {extractUrlsFromText(urlInput).length > 0 && (
+              <span className="badge b-blue">{extractUrlsFromText(urlInput).length} link(s) detected</span>
+            )}
+            <button className="btn btn-primary" disabled={busy}>
+              <Sparkles size={14} />{' '}
+              {busy
+                ? 'Extracting...'
+                : extractUrlsFromText(urlInput).length > 1
+                  ? `Bulk Extract & Add (${extractUrlsFromText(urlInput).length})`
+                  : autoAdd
+                    ? 'Fetch & Add'
+                    : 'Extract Preview'}
+            </button>
+          </div>
         </form>
 
         {msg && <div className={msg.type === 'err' ? 'alert-err' : 'alert-ok'} style={{ marginTop: 10 }}>{msg.text}</div>}
