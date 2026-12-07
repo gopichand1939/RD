@@ -1026,10 +1026,13 @@ app.get('/api/shopping', async (req, res) => {
 
 app.post('/api/shopping/extract', async (req, res) => {
   try {
-    const { url } = req.body || {};
+    const { url, hint } = req.body || {};
     if (!url || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Valid http/https product URL is required' });
     let platform = /flipkart/i.test(url) ? 'Flipkart' : /ajio/i.test(url) ? 'AJIO' : /(amazon|amzn\.in|amzn\.to)/i.test(url) ? 'Amazon' : /myntra/i.test(url) ? 'Myntra' : 'Web';
     let product_name = '', image_url = '', price_inr = 0, product_type = 'Apparel', size = 'L';
+    let finalUrl = url;
+    const badTitleRe = /access denied|503\s*-?\s*service unavailable|robot check|sorry!\s*something went wrong|^amazon\.in$|online shopping india|wow,\s*looks like all of india/i;
+    const badImgRe = /fk-logo|0d59bf36-ce33-4b6e-8dae-a9d3a27c3511|favicon|sprite/i;
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12000);
@@ -1062,8 +1065,7 @@ app.post('/api/shopping/extract', async (req, res) => {
           }
         } catch (_) {}
       }
-      const badTitleRe = /access denied|503\s*-?\s*service unavailable|robot check|sorry!\s*something went wrong|^amazon\.in$/i;
-      let finalUrl = r.url || url;
+      finalUrl = r.url || url;
       if (!product_name) {
         const amzTitle = (html.match(/<span[^>]*id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i) || [])[1]?.trim();
         const ogT = (html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/i) || [])[1];
@@ -1102,24 +1104,42 @@ app.post('/api/shopping/extract', async (req, res) => {
           if (!product_name && d.title && !badTitleRe.test(d.title)) {
             product_name = d.title.replace(/\s*:\s*Amazon\.in:.*$/i, '').trim();
           }
-          if (!image_url && d.image?.url) image_url = d.image.url;
+          if (!image_url && d.image?.url && !badImgRe.test(d.image.url)) image_url = d.image.url;
           if (!price_inr && d.description) {
             const pm = d.description.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
             if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
           }
         } catch (_) {}
       }
-      if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
-      else if (/t-?shirt|tee\b/i.test(product_name)) product_type = 'T-Shirt';
-      else if (/shirt/i.test(product_name)) product_type = 'Shirt';
-      else if (/jean|trouser|pant|chino|cargo|jogger/i.test(product_name)) product_type = 'Pants / Bottomwear';
-      else if (/shoe|sneaker/i.test(product_name)) product_type = 'Footwear';
+      if (badImgRe.test(image_url)) image_url = '';
     } catch (_) {}
 
+    if (!product_name && /(dl\.flipkart\.com|amzn\.in|amzn\.to)/i.test(finalUrl)) {
+      try {
+        const jRes = await fetch(`https://r.jina.ai/${url}`, { signal: AbortSignal.timeout(8000) });
+        const jTxt = await jRes.text();
+        const fu = jTxt.match(/Final URL:\s*(https?:\/\/\S+)/i)?.[1];
+        if (fu) finalUrl = fu;
+      } catch (_) {}
+    }
+
     if (!product_name) {
-      const slug = url.split('/').filter(Boolean).find(s => s.includes('-')) || '';
+      const slug = finalUrl.split('/').filter(Boolean).find(s => s.includes('-') && !/^\d+$/.test(s)) || '';
       if (slug) product_name = slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     }
+    if (!product_name && hint) {
+      const cleanedHint = String(hint)
+        .replace(/^\[\d{1,2}\/\d{1,2}[^\]]*\]\s*[^:]+:\s*/g, '')
+        .replace(/take a look at this|on flipkart|on amazon|on ajio|on myntra/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanedHint.length > 3) product_name = cleanedHint;
+    }
+    if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
+    else if (/t-?shirt|tee\b/i.test(product_name)) product_type = 'T-Shirt';
+    else if (/shirt/i.test(product_name)) product_type = 'Shirt';
+    else if (/jean|trouser|pant|chino|cargo|jogger/i.test(product_name)) product_type = 'Pants / Bottomwear';
+    else if (/shoe|sneaker/i.test(product_name)) product_type = 'Footwear';
     const lowN = product_name.toLowerCase();
     const size_chart =
       lowN.includes('bear house')

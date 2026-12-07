@@ -97,11 +97,12 @@ export default function ShoppingPage() {
     }
 
     const targetUrl = urls[0];
+    const hint = (rawText || '').replace(/https?:\/\/\S+/gi, '').trim();
     setUrlInput(targetUrl);
     setBusy(true);
     setMsg({ type: 'ok', text: `Auto-fetching product details & size chart from ${targetUrl}...` });
     try {
-      const extracted = await api('/api/shopping/extract', { method: 'POST', body: { url: targetUrl } });
+      const extracted = await api('/api/shopping/extract', { method: 'POST', body: { url: targetUrl, hint } });
       if (forceAutoAdd) {
         const saved = await api('/api/shopping', {
           method: 'POST',
@@ -322,6 +323,33 @@ export default function ShoppingPage() {
             </select>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
+            {(!item.image_url || Number(item.price_inr) === 0) && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const ext = await api('/api/shopping/extract', { method: 'POST', body: { url: item.product_url, hint: item.product_name } });
+                    const upd = await api(`/api/shopping/${item.id}`, {
+                      method: 'PATCH',
+                      body: {
+                        product_name: ext.product_name || item.product_name,
+                        product_type: ext.product_type || item.product_type,
+                        price_inr: ext.price_inr || item.price_inr,
+                        image_url: ext.image_url || item.image_url,
+                      }
+                    });
+                    setItems(prev => prev.map(x => x.id === item.id ? upd : x));
+                    setMsg({ type: upd.image_url ? 'ok' : 'err', text: upd.image_url ? `Re-fetched "${upd.product_name}"!` : 'Site rate-limited cloud IP; try Re-fetch from local.' });
+                  } catch (e) { setMsg({ type: 'err', text: e.message }); }
+                  finally { setBusy(false); }
+                }}
+              >
+                Re-fetch
+              </button>
+            )}
             <a href={item.product_url} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}>
               View Product <ExternalLink size={13} />
             </a>
