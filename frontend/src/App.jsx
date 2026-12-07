@@ -37,8 +37,36 @@ const PIPELINE_STAGES = [
   'Proposal Sent', 'Negotiation', 'Won', 'Lost'
 ];
 
+function getInitialSection() {
+  try {
+    const hash = (window.location.hash || '').replace(/^#\/?/, '').trim();
+    if (hash && NAV.some(n => n.id === hash)) return hash;
+    const saved = localStorage.getItem('rd_active_section');
+    if (saved && NAV.some(n => n.id === saved)) return saved;
+  } catch (_) {}
+  return 'overview';
+}
+
 export default function App() {
-  const [section, setSection] = useState('overview');
+  const [section, setSection] = useState(getInitialSection);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rd_active_section', section);
+      if (window.location.hash !== `#${section}`) {
+        window.history.replaceState(null, '', `#${section}`);
+      }
+    } catch (_) {}
+  }, [section]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const h = (window.location.hash || '').replace(/^#\/?/, '').trim();
+      if (h && NAV.some(n => n.id === h)) setSection(h);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [health, setHealth] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [countries, setCountries] = useState([]);

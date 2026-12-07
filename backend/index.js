@@ -1062,11 +1062,13 @@ app.post('/api/shopping/extract', async (req, res) => {
           }
         } catch (_) {}
       }
+      const badTitleRe = /access denied|503\s*-?\s*service unavailable|robot check|sorry!\s*something went wrong|^amazon\.in$/i;
+      let finalUrl = r.url || url;
       if (!product_name) {
         const amzTitle = (html.match(/<span[^>]*id=["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i) || [])[1]?.trim();
         const ogT = (html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/i) || [])[1];
         const t = amzTitle || ogT || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || '';
-        if (t && !/access denied/i.test(t)) product_name = t;
+        if (t && !badTitleRe.test(t)) product_name = t;
       }
       if (product_name) {
         product_name = product_name
@@ -1075,6 +1077,7 @@ app.post('/api/shopping/extract', async (req, res) => {
           .replace(/&quot;/g, '"')
           .replace(/\s*:\s*Amazon\.in:.*$/i, '')
           .trim();
+        if (badTitleRe.test(product_name)) product_name = '';
       }
       if (!image_url) {
         image_url =
@@ -1090,6 +1093,21 @@ app.post('/api/shopping/extract', async (req, res) => {
         const amzP = html.match(/class=["']a-price-whole["'][^>]*>([0-9,]+)/i);
         const pm = amzP || html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
         if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
+      }
+      if (!product_name || !image_url) {
+        try {
+          const ml = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(finalUrl)}`);
+          const mlJson = await ml.json();
+          const d = mlJson?.data || {};
+          if (!product_name && d.title && !badTitleRe.test(d.title)) {
+            product_name = d.title.replace(/\s*:\s*Amazon\.in:.*$/i, '').trim();
+          }
+          if (!image_url && d.image?.url) image_url = d.image.url;
+          if (!price_inr && d.description) {
+            const pm = d.description.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
+            if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
+          }
+        } catch (_) {}
       }
       if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
       else if (/t-?shirt|tee\b/i.test(product_name)) product_type = 'T-Shirt';
