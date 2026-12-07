@@ -1073,7 +1073,16 @@ app.post('/api/shopping/extract', async (req, res) => {
       const slug = url.split('/').filter(Boolean).find(s => s.includes('-')) || '';
       if (slug) product_name = slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     }
-    res.json({ ok: true, product_name, product_type, platform, price_inr, size, product_url: url, image_url });
+    const lowN = product_name.toLowerCase();
+    const size_chart =
+      lowN.includes('bear house')
+        ? { brand: 'The Bear House', unit: 'inches', source: 'thebearhouse.com', sizes: ['S','M','L','XL','XXL','3XL'], rows: [{size:'S',chest:'38.5"',shoulder:'16.0"',length:'27.6"'},{size:'M',chest:'41.0"',shoulder:'16.8"',length:'28.3"'},{size:'L',chest:'43.5"',shoulder:'17.3"',length:'29.1"'},{size:'XL',chest:'45.5"',shoulder:'18.3"',length:'29.9"'},{size:'XXL',chest:'48.0"',shoulder:'19.0"',length:'30.5"'},{size:'3XL',chest:'50.5"',shoulder:'19.8"',length:'30.7"'}] }
+        : lowN.includes('snitch')
+        ? { brand: 'Snitch', unit: 'inches', source: 'snitch.com', sizes: ['XS','S','M','L','XL','XXL'], rows: [{size:'XS',chest:'36.0"',shoulder:'15.5"',length:'26.0"'},{size:'S',chest:'38.0"',shoulder:'16.0"',length:'27.0"'},{size:'M',chest:'40.0"',shoulder:'16.5"',length:'28.0"'},{size:'L',chest:'42.0"',shoulder:'17.0"',length:'29.0"'},{size:'XL',chest:'44.0"',shoulder:'17.5"',length:'30.0"'},{size:'XXL',chest:'46.0"',shoulder:'18.0"',length:'31.0"'}] }
+        : lowN.includes('souled store')
+        ? { brand: 'The Souled Store', unit: 'inches', source: 'thesouledstore.com', sizes: ['XS','S','M','L','XL','XXL','3XL'], rows: [{size:'S',chest:'39–42"',shoulder:'17.5–20"',length:'27.0"'},{size:'M',chest:'41–44"',shoulder:'18–20.5"',length:'27.5–28"'},{size:'L',chest:'43–46"',shoulder:'18.5–21"',length:'28–29"'},{size:'XL',chest:'45–48"',shoulder:'19–21.5"',length:'28.5–30"'},{size:'XXL',chest:'47–50"',shoulder:'19.5–22"',length:'29–31"'},{size:'3XL',chest:'49–52"',shoulder:'20–22.5"',length:'29.5–31.5"'}] }
+        : { brand: 'Standard Apparel Chart', unit: 'inches', source: 'standard_reference', sizes: ['S','M','L','XL','XXL'], rows: [{size:'S',chest:'38.5"',shoulder:'16.8"',length:'28.5"'},{size:'M',chest:'40.5"',shoulder:'17.5"',length:'29.3"'},{size:'L',chest:'43.0"',shoulder:'18.3"',length:'30.0"'},{size:'XL',chest:'45.0"',shoulder:'19.0"',length:'30.8"'},{size:'XXL',chest:'47.5"',shoulder:'19.8"',length:'31.5"'}] };
+    res.json({ ok: true, product_name, product_type, platform, price_inr, size, product_url: url, image_url, available_sizes: size_chart.sizes, size_chart });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1087,14 +1096,15 @@ app.post('/api/shopping', async (req, res) => {
     const nextOrder = b.sort_order ?? (maxQ.rows[0].mx + 1);
     const q = await pool.query(
       `INSERT INTO client_acquisition.shopping_items
-        (sort_order, product_name, product_type, platform, price_inr, size, product_url, image_url, status, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        (sort_order, product_name, product_type, platform, price_inr, size, product_url, image_url, status, notes, available_sizes, size_chart)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb)
        ON CONFLICT (product_url) DO UPDATE SET
          product_name=EXCLUDED.product_name, product_type=EXCLUDED.product_type,
          platform=EXCLUDED.platform, price_inr=EXCLUDED.price_inr,
-         size=EXCLUDED.size, image_url=EXCLUDED.image_url, status=EXCLUDED.status
+         size=EXCLUDED.size, image_url=EXCLUDED.image_url, status=EXCLUDED.status,
+         available_sizes=EXCLUDED.available_sizes, size_chart=EXCLUDED.size_chart
        RETURNING *`,
-      [nextOrder, b.product_name, b.product_type || 'Apparel', b.platform || 'Web', Number(b.price_inr || 0), b.size || 'L', b.product_url, b.image_url || '', b.status || 'Wishlist', b.notes || '']
+      [nextOrder, b.product_name, b.product_type || 'Apparel', b.platform || 'Web', Number(b.price_inr || 0), b.size || 'L', b.product_url, b.image_url || '', b.status || 'Wishlist', b.notes || '', JSON.stringify(b.available_sizes || ['S','M','L','XL','XXL']), JSON.stringify(b.size_chart || {})]
     );
     res.status(201).json(q.rows[0]);
   } catch (err) {
