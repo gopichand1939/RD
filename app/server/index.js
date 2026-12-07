@@ -1013,6 +1013,129 @@ app.post('/api/email/send-manual', async (req, res) => {
   }
 });
 
+// ---------- Personal Shopping List ----------
+app.get('/api/shopping', async (req, res) => {
+  try {
+    const q = await pool.query('SELECT * FROM client_acquisition.shopping_items ORDER BY sort_order ASC, id ASC');
+    res.json(q.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/shopping/extract', async (req, res) => {
+  try {
+    const { url } = req.body || {};
+    if (!url || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Valid http/https product URL is required' });
+    const platform = /flipkart/i.test(url) ? 'Flipkart' : /ajio/i.test(url) ? 'AJIO' : /amazon/i.test(url) ? 'Amazon' : /myntra/i.test(url) ? 'Myntra' : 'Web';
+    let product_name = '', image_url = '', price_inr = 0, product_type = 'Apparel', size = 'L';
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      const r = await fetch(url, {
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' }
+      });
+      clearTimeout(timer);
+      const html = await r.text();
+      const ldMatches = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+      for (const m of ldMatches) {
+        try {
+          const j = JSON.parse(m.replace(/<script[^>]*>/i, '').replace(/<\/script>/i, ''));
+          const obj = Array.isArray(j) ? j.find(x => x['@type'] === 'Product') : (j['@type'] === 'Product' ? j : null);
+          if (obj) {
+            product_name = obj.name || product_name;
+            image_url = (Array.isArray(obj.image) ? obj.image[0] : obj.image) || image_url;
+            price_inr = Number(obj.offers?.price || obj.offers?.[0]?.price || 0) || price_inr;
+          }
+        } catch (_) {}
+      }
+      if (!product_name) {
+        const ogT = (html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/i) || [])[1];
+        const t = ogT || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || '';
+        if (t && !/access denied/i.test(t)) product_name = t;
+      }
+      if (!image_url) {
+        image_url = (html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["']/i) || [])[1] || '';
+      }
+      if (!price_inr) {
+        const pm = html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
+        if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
+      }
+      if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
+      else if (/shirt/i.test(product_name)) product_type = 'Shirt';
+      else if (/jean|trouser|pant/i.test(product_name)) product_type = 'Bottomwear';
+      else if (/shoe|sneaker/i.test(product_name)) product_type = 'Footwear';
+    } catch (_) {}
+
+    if (!product_name) {
+      const slug = url.split('/').filter(Boolean).find(s => s.includes('-')) || '';
+      if (slug) product_name = slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    }
+    res.json({ ok: true, product_name, product_type, platform, price_inr, size, product_url: url, image_url });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/shopping', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!b.product_name || !b.product_url) return res.status(400).json({ error: 'product_name and product_url are required' });
+    const maxQ = await pool.query('SELECT COALESCE(MAX(sort_order), 0)::int AS mx FROM client_acquisition.shopping_items');
+    const nextOrder = b.sort_order ?? (maxQ.rows[0].mx + 1);
+    const q = await pool.query(
+      `INSERT INTO client_acquisition.shopping_items
+        (sort_order, product_name, product_type, platform, price_inr, size, product_url, image_url, status, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (product_url) DO UPDATE SET
+         product_name=EXCLUDED.product_name, product_type=EXCLUDED.product_type,
+         platform=EXCLUDED.platform, price_inr=EXCLUDED.price_inr,
+         size=EXCLUDED.size, image_url=EXCLUDED.image_url, status=EXCLUDED.status
+       RETURNING *`,
+      [nextOrder, b.product_name, b.product_type || 'Apparel', b.platform || 'Web', Number(b.price_inr || 0), b.size || 'L', b.product_url, b.image_url || '', b.status || 'Wishlist', b.notes || '']
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/shopping/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const q = await pool.query(
+      `UPDATE client_acquisition.shopping_items SET
+        product_name = COALESCE($1, product_name),
+        product_type = COALESCE($2, product_type),
+        platform = COALESCE($3, platform),
+        price_inr = COALESCE($4, price_inr),
+        size = COALESCE($5, size),
+        image_url = COALESCE($6, image_url),
+        status = COALESCE($7, status),
+        sort_order = COALESCE($8, sort_order)
+       WHERE id = $9 RETURNING *`,
+      [b.product_name, b.product_type, b.platform, b.price_inr !== undefined ? Number(b.price_inr) : null, b.size, b.image_url, b.status, b.sort_order, id]
+    );
+    if (q.rowCount === 0) return res.status(404).json({ error: 'Item not found' });
+    res.json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/shopping/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await pool.query('DELETE FROM client_acquisition.shopping_items WHERE id = $1', [id]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Fallback for SPA routing in production
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api') || req.path.startsWith('/demos')) return next();

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api, API_BASE } from './api';
 import ProspectDrawer from './components/ProspectDrawer';
+import ShoppingPage from './components/ShoppingPage';
 import { buildOutreachTemplate, buildLinkedInTemplate } from './utils/outreachTemplate';
 import {
   LayoutDashboard, Globe2, Flag, Factory, MapPin, Database, Microscope, ShieldCheck,
   Sparkles, Target, Wrench, MonitorPlay, Send, FileText, Kanban, BarChart3, Settings,
-  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle
+  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle, ShoppingBag
 } from 'lucide-react';
 
 const NAV = [
@@ -26,6 +27,7 @@ const NAV = [
   { id: 'proposals', label: 'Proposals', icon: FileText },
   { id: 'pipeline', label: 'Client Pipeline', icon: Kanban },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
+  { id: 'shopping', label: 'My Shopping List', icon: ShoppingBag },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -205,6 +207,9 @@ export default function App() {
             <span className={`badge ${sseLive ? 'b-blue' : 'b-amber'}`}>
               <Zap size={12} /> Realtime: {sseLive ? 'Live' : 'Reconnecting'}
             </span>
+            <button className="btn btn-primary" onClick={() => setSection('shopping')}>
+              <ShoppingBag size={14} /> My Shopping List
+            </button>
             <button className="btn" onClick={() => { refreshAll(); loadProspects(); loadPipeline(); }}><RefreshCw size={14} /> Refresh</button>
           </div>
         </header>
@@ -661,6 +666,9 @@ export default function App() {
               })}
             </div>
           )}
+
+          {/* 18: PERSONAL SHOPPING LIST */}
+          {section === 'shopping' && <ShoppingPage />}
 
           {/* 16: REPORTS */}
           {section === 'reports' && dashboard && (
