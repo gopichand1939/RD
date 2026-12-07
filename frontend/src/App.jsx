@@ -6,7 +6,7 @@ import { buildOutreachTemplate, buildLinkedInTemplate } from './utils/outreachTe
 import {
   LayoutDashboard, Globe2, Flag, Factory, MapPin, Database, Microscope, ShieldCheck,
   Sparkles, Target, Wrench, MonitorPlay, Send, FileText, Kanban, BarChart3, Settings,
-  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle, ShoppingBag
+  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle, ShoppingBag, Menu, X
 } from 'lucide-react';
 
 const NAV = [
@@ -173,44 +173,78 @@ export default function App() {
   const m = dashboard?.metrics || {};
   const wonCount = m.paying_clients_acquired || 0;
   const targetPct = Math.min(100, Math.round((wonCount / 2) * 100));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const selectSection = (id) => {
+    setSection(id);
+    setMobileNavOpen(false);
+  };
 
   return (
     <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <h1>ACQUISITION OS</h1>
-          <p>Global B2B Intelligence</p>
+      {mobileNavOpen && <div className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />}
+      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <div className="brand" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <h1>ACQUISITION OS</h1>
+            <p>Global B2B Intelligence</p>
+          </div>
+          <button className="btn mobile-only" style={{ padding: '6px 8px' }} onClick={() => setMobileNavOpen(false)} aria-label="Close menu">
+            <X size={16} />
+          </button>
         </div>
-        {NAV.map(item => {
-          const Icon = item.icon;
-          return (
-            <button key={item.id} className={`nav-btn ${section === item.id ? 'active' : ''}`} onClick={() => setSection(item.id)}>
-              <Icon size={15} /> {item.label}
-            </button>
-          );
-        })}
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          {NAV.map(item => {
+            const Icon = item.icon;
+            return (
+              <button key={item.id} className={`nav-btn ${section === item.id ? 'active' : ''}`} onClick={() => selectSection(item.id)}>
+                <Icon size={15} /> {item.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="sidebar-footer mobile-only">
+          <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+            Target: <strong style={{ color: 'var(--accent)' }}>{wonCount} / 2 CLIENTS</strong>
+          </div>
+          <span className={`badge ${health?.ok ? 'b-green' : 'b-red'}`}>
+            {health?.ok ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
+            PG: {health?.ok ? `${health.database} (${health.latencyMs}ms)` : 'Disconnected'}
+          </span>
+          <span className={`badge ${sseLive ? 'b-blue' : 'b-amber'}`}>
+            <Zap size={12} /> Realtime: {sseLive ? 'Live' : 'Reconnecting'}
+          </span>
+          <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={() => { refreshAll(); loadProspects(); loadPipeline(); setMobileNavOpen(false); }}>
+            <RefreshCw size={14} /> Refresh Data
+          </button>
+        </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <div>
-            <strong style={{ fontSize: '1.05rem' }}>{NAV.find(n => n.id === section)?.label}</strong>
-            <span style={{ marginLeft: 10, fontSize: '0.78rem', color: 'var(--muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <button className="btn mobile-only" style={{ padding: '6px 9px' }} onClick={() => setMobileNavOpen(true)} aria-label="Open menu">
+              <Menu size={17} />
+            </button>
+            <strong style={{ fontSize: '1.02rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {NAV.find(n => n.id === section)?.label}
+            </strong>
+            <span className="desktop-only" style={{ marginLeft: 6, fontSize: '0.78rem', color: 'var(--muted)' }}>
               Target: <strong style={{ color: 'var(--accent)' }}>{wonCount} / 2 PAYING CLIENTS</strong>
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className={`badge ${health?.ok ? 'b-green' : 'b-red'}`}>
+            <span className={`badge desktop-only ${health?.ok ? 'b-green' : 'b-red'}`}>
               {health?.ok ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
               PG: {health?.ok ? `${health.database} (${health.latencyMs}ms)` : 'Disconnected'}
             </span>
-            <span className={`badge ${sseLive ? 'b-blue' : 'b-amber'}`}>
+            <span className={`badge desktop-only ${sseLive ? 'b-blue' : 'b-amber'}`}>
               <Zap size={12} /> Realtime: {sseLive ? 'Live' : 'Reconnecting'}
             </span>
-            <button className="btn btn-primary" onClick={() => setSection('shopping')}>
-              <ShoppingBag size={14} /> My Shopping List
+            <button className="btn btn-primary" style={{ padding: '7px 11px', fontSize: '0.8rem' }} onClick={() => selectSection('shopping')}>
+              <ShoppingBag size={14} /> <span className="desktop-only">My Shopping List</span><span className="mobile-only">Shopping</span>
             </button>
-            <button className="btn" onClick={() => { refreshAll(); loadProspects(); loadPipeline(); }}><RefreshCw size={14} /> Refresh</button>
+            <button className="btn desktop-only" onClick={() => { refreshAll(); loadProspects(); loadPipeline(); }}><RefreshCw size={14} /> Refresh</button>
           </div>
         </header>
 
