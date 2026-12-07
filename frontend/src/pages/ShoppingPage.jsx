@@ -226,10 +226,9 @@ export default function ShoppingPage() {
     return (
       <div
         key={item.id}
-        className="card"
+        className="card shopping-card"
         style={{
-          flex: '1 1 285px',
-          maxWidth: '420px',
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
@@ -245,6 +244,7 @@ export default function ShoppingPage() {
           </div>
 
           <div
+            className="shopping-card-img"
             onClick={() => item.image_url && openZoom(item)}
             style={{
               position: 'relative',
@@ -517,7 +517,7 @@ export default function ShoppingPage() {
               No items in {group.title} yet — drop or paste a product link above to auto-add here.
             </div>
           ) : view === 'tiles' ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
+            <div className="shopping-grid">
               {group.list.map((item, idx) => renderTileCard(item, idx))}
             </div>
           ) : (

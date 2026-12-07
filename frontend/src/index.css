@@ -164,7 +164,32 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .mobile-only { display: none !important; }
 .desktop-only { display: inline-flex; }
 .sidebar-backdrop { display: none; }
+.shopping-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
 @media (max-width: 960px) {
+  .shopping-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .shopping-card {
+    padding: 10px !important;
+    gap: 7px !important;
+  }
+  .shopping-card-img {
+    height: 145px !important;
+  }
+  .shopping-card .badge {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+  }
+  .shopping-card .btn {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
   .desktop-only { display: none !important; }
   .mobile-only { display: inline-flex !important; }
   .sidebar-footer.mobile-only { display: flex !important; }
