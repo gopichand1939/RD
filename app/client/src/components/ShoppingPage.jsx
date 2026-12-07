@@ -1,9 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ExternalLink, Plus, Trash2, ShoppingBag, Sparkles, LayoutGrid, List, Link2, ZoomIn, ZoomOut, Ruler, X } from 'lucide-react';
+import {
+  ExternalLink, Plus, Trash2, ShoppingBag, Sparkles, LayoutGrid, List,
+  Link2, ZoomIn, ZoomOut, Ruler, X, CheckSquare, Square
+} from 'lucide-react';
 
-const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Free Size'];
+const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '28', '30', '32', '34', '36', 'Free Size'];
 const STATUSES = ['Wishlist', 'In Cart', 'Purchased'];
+
+function getCategoryGroup(item) {
+  const txt = `${item.product_type || ''} ${item.product_name || ''}`.toLowerCase();
+  if (/(pant|trouser|jean|chino|cargo|jogger|bottomwear|short)/i.test(txt)) return 'Pants & Bottomwear';
+  if (/(shirt|polo|t-?shirt|tee\b|hoodie|top)/i.test(txt)) return 'Shirts & T-Shirts';
+  return 'Other Items';
+}
 
 export default function ShoppingPage() {
   const [items, setItems] = useState([]);
@@ -11,6 +21,7 @@ export default function ShoppingPage() {
   const [view, setView] = useState('tiles');
   const [sortBy, setSortBy] = useState('order');
   const [platformFilter, setPlatformFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState('All');
   const [urlInput, setUrlInput] = useState('');
   const [autoAdd, setAutoAdd] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
@@ -18,11 +29,8 @@ export default function ShoppingPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  // Image Zoom modal state
   const [zoomItem, setZoomItem] = useState(null);
-  const [zoomScale, setZoomScale] = useState(1.5);
-
-  // Size Chart modal state
+  const [zoomScale, setZoomScale] = useState(1.6);
   const [chartItem, setChartItem] = useState(null);
 
   async function load() {
@@ -66,7 +74,7 @@ export default function ShoppingPage() {
         });
         setUrlInput('');
         setDraft(null);
-        setMsg({ type: 'ok', text: `Auto-fetched & added "${saved.product_name}" (${saved.platform}) to your list!` });
+        setMsg({ type: 'ok', text: `Auto-fetched & added "${saved.product_name}" (${saved.platform}) to your Buy List!` });
       } else {
         setDraft(extracted);
         setMsg({ type: 'ok', text: 'Extracted product details & size chart! Review and click Save to List.' });
@@ -123,7 +131,7 @@ export default function ShoppingPage() {
   }
 
   async function removeItem(id) {
-    if (!window.confirm('Remove this item from your shopping list?')) return;
+    if (!window.confirm('Permanently delete this item from your shopping list?')) return;
     try {
       await api(`/api/shopping/${id}`, { method: 'DELETE' });
       setItems(prev => prev.filter(x => x.id !== id));
@@ -140,6 +148,7 @@ export default function ShoppingPage() {
   const platforms = ['All', ...new Set(items.map(i => i.platform).filter(Boolean))];
   const filtered = items
     .filter(i => platformFilter === 'All' || i.platform === platformFilter)
+    .filter(i => categoryFilter === 'All' || getCategoryGroup(i) === categoryFilter)
     .sort((a, b) => {
       if (sortBy === 'price_asc') return Number(a.price_inr) - Number(b.price_inr);
       if (sortBy === 'price_desc') return Number(b.price_inr) - Number(a.price_inr);
@@ -147,28 +156,158 @@ export default function ShoppingPage() {
       return Number(a.sort_order) - Number(b.sort_order) || a.id - b.id;
     });
 
-  const totalCost = filtered.reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
-  const purchasedCost = filtered.filter(x => x.status === 'Purchased').reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
+  const includedItems = filtered.filter(i => i.include_in_order !== false);
+  const shirtsGroup = filtered.filter(i => getCategoryGroup(i) === 'Shirts & T-Shirts');
+  const pantsGroup = filtered.filter(i => getCategoryGroup(i) === 'Pants & Bottomwear');
+  const otherGroup = filtered.filter(i => getCategoryGroup(i) === 'Other Items');
+
+  const shirtsIncluded = shirtsGroup.filter(i => i.include_in_order !== false);
+  const pantsIncluded = pantsGroup.filter(i => i.include_in_order !== false);
+  const otherIncluded = otherGroup.filter(i => i.include_in_order !== false);
+
+  const shirtsSum = shirtsIncluded.reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
+  const pantsSum = pantsIncluded.reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
+  const otherSum = otherIncluded.reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
+  const orderTotalSum = includedItems.reduce((acc, x) => acc + Number(x.price_inr || 0), 0);
+
+  const groupsToRender = [
+    { title: 'Shirts & T-Shirts', list: shirtsGroup, includedCount: shirtsIncluded.length, sum: shirtsSum },
+    { title: 'Pants & Bottomwear', list: pantsGroup, includedCount: pantsIncluded.length, sum: pantsSum },
+    ...(otherGroup.length ? [{ title: 'Other Items', list: otherGroup, includedCount: otherIncluded.length, sum: otherSum }] : [])
+  ].filter(g => categoryFilter === 'All' || g.title === categoryFilter);
+
+  function renderTileCard(item, idx) {
+    const sizeOpts = item.available_sizes?.length ? item.available_sizes : DEFAULT_SIZES;
+    const isIncluded = item.include_in_order !== false;
+    return (
+      <div
+        key={item.id}
+        className="card"
+        style={{
+          flex: '1 1 285px',
+          maxWidth: '420px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: 10,
+          opacity: isIncluded ? 1 : 0.62,
+          border: isIncluded ? '1px solid var(--border)' : '1px dashed var(--amber)'
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span className="badge b-blue">#{idx + 1} • {item.platform}</span>
+            <span className="badge b-purple">{item.product_type}</span>
+          </div>
+
+          <div
+            onClick={() => item.image_url && openZoom(item)}
+            style={{
+              position: 'relative',
+              width: '100%',
+              height: 220,
+              borderRadius: 10,
+              overflow: 'hidden',
+              background: '#0f172a',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: item.image_url ? 'zoom-in' : 'default'
+            }}
+            title="Click to zoom image"
+          >
+            {item.image_url ? (
+              <>
+                <img src={item.image_url} alt={item.product_name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                <span
+                  className="badge b-gray"
+                  style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(15,23,42,0.85)', display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <ZoomIn size={12} /> Zoom
+                </span>
+              </>
+            ) : (
+              <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No image</span>
+            )}
+          </div>
+
+          <div style={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35 }}>{item.product_name}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800, color: isIncluded ? 'var(--green)' : 'var(--muted)', textDecoration: isIncluded ? 'none' : 'line-through' }}>
+              ₹{Number(item.price_inr || 0).toLocaleString('en-IN')}
+            </div>
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+              onClick={() => setChartItem(item)}
+            >
+              <Ruler size={13} /> Size Chart
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {sizeOpts.map(sz => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => updateItem(item.id, { size: sz })}
+                className={`btn ${item.size === sz ? 'btn-primary' : ''}`}
+                style={{ padding: '3px 8px', fontSize: '0.72rem', minWidth: 34 }}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button
+            type="button"
+            className={`btn ${isIncluded ? 'btn-primary' : ''}`}
+            style={{ justifyContent: 'center', fontSize: '0.78rem' }}
+            onClick={() => updateItem(item.id, { include_in_order: !isIncluded })}
+          >
+            {isIncluded ? <CheckSquare size={14} /> : <Square size={14} />}
+            {isIncluded ? 'Included in Order Buy List (Click to Exclude)' : 'Excluded from Sum (Click to Include)'}
+          </button>
+
+          <div>
+            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>Status</label>
+            <select value={item.status || 'Wishlist'} onChange={e => updateItem(item.id, { status: e.target.value })}>
+              {STATUSES.map(st => <option key={st}>{st}</option>)}
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a href={item.product_url} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}>
+              View Product <ExternalLink size={13} />
+            </a>
+            <button className="btn btn-danger" onClick={() => removeItem(item.id)} title="Delete permanently"><Trash2 size={14} /></button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Flex KPI Bar */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-        <div className="metric-card" style={{ flex: '1 1 180px' }}>
-          <div className="metric-lbl">Total Products</div>
-          <div className="metric-val">{filtered.length}</div>
+        <div className="metric-card" style={{ flex: '1 1 170px' }}>
+          <div className="metric-lbl">Buy List Items</div>
+          <div className="metric-val">{includedItems.length} / {filtered.length}</div>
         </div>
-        <div className="metric-card" style={{ flex: '1 1 180px' }}>
-          <div className="metric-lbl">Total List Cost</div>
-          <div className="metric-val" style={{ color: 'var(--accent)' }}>₹{totalCost.toLocaleString('en-IN')}</div>
+        <div className="metric-card" style={{ flex: '1 1 170px' }}>
+          <div className="metric-lbl">Shirts &amp; T-Shirts</div>
+          <div className="metric-val">{shirtsIncluded.length} <span style={{ fontSize: '0.85rem', color: 'var(--accent)' }}>(₹{shirtsSum.toLocaleString('en-IN')})</span></div>
         </div>
-        <div className="metric-card" style={{ flex: '1 1 180px' }}>
-          <div className="metric-lbl">Purchased Cost</div>
-          <div className="metric-val" style={{ color: 'var(--green)' }}>₹{purchasedCost.toLocaleString('en-IN')}</div>
+        <div className="metric-card" style={{ flex: '1 1 170px' }}>
+          <div className="metric-lbl">Pants &amp; Bottomwear</div>
+          <div className="metric-val">{pantsIncluded.length} <span style={{ fontSize: '0.85rem', color: 'var(--accent)' }}>(₹{pantsSum.toLocaleString('en-IN')})</span></div>
         </div>
-        <div className="metric-card" style={{ flex: '1 1 180px' }}>
-          <div className="metric-lbl">Platforms</div>
-          <div className="metric-val">{Math.max(0, platforms.length - 1)}</div>
+        <div className="metric-card" style={{ flex: '1 1 170px' }}>
+          <div className="metric-lbl">Order Buy List Total</div>
+          <div className="metric-val" style={{ color: 'var(--green)' }}>₹{orderTotalSum.toLocaleString('en-IN')}</div>
         </div>
       </div>
 
@@ -186,7 +325,7 @@ export default function ShoppingPage() {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
           <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ShoppingBag size={16} /> Drop or Paste Any Product Link (Auto-Fetch &amp; Auto-Add)
+            <ShoppingBag size={16} /> Drop or Paste Any Shirt / Pant Link (Auto-Fetch &amp; Auto-Add)
           </strong>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--muted)', cursor: 'pointer' }}>
             <input type="checkbox" checked={autoAdd} onChange={e => setAutoAdd(e.target.checked)} />
@@ -257,7 +396,11 @@ export default function ShoppingPage() {
       {/* Flex Controls Bar */}
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Platform:</span>
+          <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Category:</span>
+          {['All', 'Shirts & T-Shirts', 'Pants & Bottomwear'].map(cat => (
+            <button key={cat} className={`btn ${categoryFilter === cat ? 'btn-primary' : ''}`} onClick={() => setCategoryFilter(cat)}>{cat}</button>
+          ))}
+          <span style={{ fontSize: '0.8rem', color: 'var(--muted)', marginLeft: 8 }}>Platform:</span>
           {platforms.map(pl => (
             <button key={pl} className={`btn ${platformFilter === pl ? 'btn-primary' : ''}`} onClick={() => setPlatformFilter(pl)}>{pl}</button>
           ))}
@@ -274,181 +417,170 @@ export default function ShoppingPage() {
         </div>
       </div>
 
-      {/* Flex Tile View */}
-      {!loading && view === 'tiles' && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
-          {filtered.map((item, idx) => {
-            const sizeOpts = item.available_sizes?.length ? item.available_sizes : DEFAULT_SIZES;
-            return (
-              <div
-                key={item.id}
-                className="card"
-                style={{
-                  flex: '1 1 285px',
-                  maxWidth: '420px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 10
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="badge b-blue">#{idx + 1} • {item.platform}</span>
-                    <span className="badge b-purple">{item.product_type}</span>
-                  </div>
+      {/* Segregated Sections (Shirts & T-Shirts vs Pants & Bottomwear) */}
+      {!loading && groupsToRender.map(group => (
+        <div key={group.title} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '6px 4px', borderBottom: '1px solid var(--border)' }}>
+            <strong style={{ fontSize: '1.05rem' }}>{group.title}</strong>
+            <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+              In Order: <strong style={{ color: 'var(--text)' }}>{group.includedCount}</strong> of {group.list.length} items • Subtotal:{' '}
+              <strong style={{ color: 'var(--green)' }}>₹{group.sum.toLocaleString('en-IN')}</strong>
+            </span>
+          </div>
 
-                  {/* Clickable Image with Zoom Overlay */}
-                  <div
-                    onClick={() => item.image_url && openZoom(item)}
-                    style={{
-                      position: 'relative',
-                      width: '100%',
-                      height: 230,
-                      borderRadius: 10,
-                      overflow: 'hidden',
-                      background: '#0f172a',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: item.image_url ? 'zoom-in' : 'default'
-                    }}
-                    title="Click to zoom image"
-                  >
-                    {item.image_url ? (
-                      <>
-                        <img src={item.image_url} alt={item.product_name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                        <span
-                          className="badge b-gray"
-                          style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(15,23,42,0.85)', display: 'flex', alignItems: 'center', gap: 4 }}
-                        >
-                          <ZoomIn size={12} /> Zoom
-                        </span>
-                      </>
-                    ) : (
-                      <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No image</span>
-                    )}
-                  </div>
-
-                  <div style={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35 }}>{item.product_name}</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--green)' }}>
-                      ₹{Number(item.price_inr || 0).toLocaleString('en-IN')}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ padding: '4px 10px', fontSize: '0.76rem' }}
-                      onClick={() => setChartItem(item)}
-                    >
-                      <Ruler size={13} /> Size Chart
-                    </button>
-                  </div>
-
-                  {/* Quick Size Pills */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {sizeOpts.map(sz => (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() => updateItem(item.id, { size: sz })}
-                        className={`btn ${item.size === sz ? 'btn-primary' : ''}`}
-                        style={{ padding: '3px 8px', fontSize: '0.72rem', minWidth: 34 }}
-                      >
-                        {sz}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>Status</label>
-                    <select value={item.status || 'Wishlist'} onChange={e => updateItem(item.id, { status: e.target.value })}>
-                      {STATUSES.map(st => <option key={st}>{st}</option>)}
-                    </select>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <a href={item.product_url} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}>
-                      View Product <ExternalLink size={13} />
-                    </a>
-                    <button className="btn btn-danger" onClick={() => removeItem(item.id)} title="Remove"><Trash2 size={14} /></button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {group.list.length === 0 ? (
+            <div className="card" style={{ color: 'var(--muted)', fontSize: '0.86rem' }}>
+              No items in {group.title} yet — drop or paste a product link above to auto-add here.
+            </div>
+          ) : view === 'tiles' ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
+              {group.list.map((item, idx) => renderTileCard(item, idx))}
+            </div>
+          ) : (
+            <div className="card" style={{ overflowX: 'auto' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Buy</th>
+                    <th>#</th>
+                    <th>Image</th>
+                    <th>Product Name</th>
+                    <th>Type</th>
+                    <th>Platform</th>
+                    <th>Price (₹)</th>
+                    <th>Size</th>
+                    <th>Size Chart</th>
+                    <th>Link</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.list.map((item, idx) => {
+                    const sizeOpts = item.available_sizes?.length ? item.available_sizes : DEFAULT_SIZES;
+                    const isIncluded = item.include_in_order !== false;
+                    return (
+                      <tr key={item.id} style={{ opacity: isIncluded ? 1 : 0.55 }}>
+                        <td>
+                          <button
+                            type="button"
+                            className={`btn ${isIncluded ? 'btn-primary' : ''}`}
+                            style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                            onClick={() => updateItem(item.id, { include_in_order: !isIncluded })}
+                            title={isIncluded ? 'Remove from Order Buy List Sum' : 'Include in Order Buy List Sum'}
+                          >
+                            {isIncluded ? '✓ In Order' : 'Excluded'}
+                          </button>
+                        </td>
+                        <td>{idx + 1}</td>
+                        <td>
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt={item.product_name}
+                              onClick={() => openZoom(item)}
+                              style={{ width: 52, height: 60, objectFit: 'cover', borderRadius: 6, cursor: 'zoom-in' }}
+                            />
+                          ) : '—'}
+                        </td>
+                        <td><strong>{item.product_name}</strong></td>
+                        <td><span className="badge b-purple">{item.product_type}</span></td>
+                        <td><span className="badge b-blue">{item.platform}</span></td>
+                        <td style={{ fontWeight: 700, color: isIncluded ? 'var(--green)' : 'var(--muted)', textDecoration: isIncluded ? 'none' : 'line-through' }}>
+                          ₹{Number(item.price_inr || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td>
+                          <select style={{ width: 80 }} value={item.size || 'L'} onChange={e => updateItem(item.id, { size: e.target.value })}>
+                            {sizeOpts.map(s => <option key={s}>{s}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <button type="button" className="btn" style={{ padding: '4px 8px', fontSize: '0.75rem' }} onClick={() => setChartItem(item)}>
+                            <Ruler size={12} /> Chart
+                          </button>
+                        </td>
+                        <td>
+                          <a href={item.product_url} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ textDecoration: 'none', padding: '4px 10px' }}>
+                            Open <ExternalLink size={12} />
+                          </a>
+                        </td>
+                        <td><button className="btn btn-danger" onClick={() => removeItem(item.id)}><Trash2 size={13} /></button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+      ))}
 
-      {/* Line-by-Line Table View */}
-      {!loading && view === 'list' && (
-        <div className="card" style={{ overflowX: 'auto' }}>
+      {/* Bottom Order Buy List & Totals Summary */}
+      <div className="card" style={{ border: '1px solid var(--accent)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div>
+            <strong style={{ fontSize: '1.08rem', color: 'var(--accent)' }}>Order Buy List Summary (Active Sum)</strong>
+            <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+              Shirts &amp; T-Shirts: <strong>{shirtsIncluded.length}</strong> (₹{shirtsSum.toLocaleString('en-IN')}) •{' '}
+              Pants &amp; Bottomwear: <strong>{pantsIncluded.length}</strong> (₹{pantsSum.toLocaleString('en-IN')})
+              {otherIncluded.length > 0 && ` • Other: ${otherIncluded.length} (₹${otherSum.toLocaleString('en-IN')})`}
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>TOTAL ORDER COST ({includedItems.length} ITEMS)</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--green)' }}>₹{orderTotalSum.toLocaleString('en-IN')}</div>
+          </div>
+        </div>
+
+        <div style={{ overflowX: 'auto' }}>
           <table>
             <thead>
               <tr>
                 <th>#</th>
                 <th>Image</th>
                 <th>Product Name</th>
-                <th>Type</th>
-                <th>Platform</th>
-                <th>Price (₹)</th>
+                <th>Category / Type</th>
                 <th>Size</th>
-                <th>Size Chart</th>
-                <th>Status</th>
-                <th>Link</th>
-                <th></th>
+                <th>Price (₹)</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item, idx) => {
-                const sizeOpts = item.available_sizes?.length ? item.available_sizes : DEFAULT_SIZES;
-                return (
-                  <tr key={item.id}>
-                    <td>{idx + 1}</td>
-                    <td>
-                      {item.image_url ? (
-                        <img
-                          src={item.image_url}
-                          alt={item.product_name}
-                          onClick={() => openZoom(item)}
-                          style={{ width: 52, height: 60, objectFit: 'cover', borderRadius: 6, cursor: 'zoom-in' }}
-                          title="Click to zoom"
-                        />
-                      ) : '—'}
-                    </td>
-                    <td><strong>{item.product_name}</strong></td>
-                    <td><span className="badge b-purple">{item.product_type}</span></td>
-                    <td><span className="badge b-blue">{item.platform}</span></td>
-                    <td style={{ fontWeight: 700, color: 'var(--green)' }}>₹{Number(item.price_inr || 0).toLocaleString('en-IN')}</td>
-                    <td>
-                      <select style={{ width: 80 }} value={item.size || 'L'} onChange={e => updateItem(item.id, { size: e.target.value })}>
-                        {sizeOpts.map(s => <option key={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <button type="button" className="btn" style={{ padding: '4px 8px', fontSize: '0.75rem' }} onClick={() => setChartItem(item)}>
-                        <Ruler size={12} /> Chart
-                      </button>
-                    </td>
-                    <td>
-                      <select style={{ width: 110 }} value={item.status || 'Wishlist'} onChange={e => updateItem(item.id, { status: e.target.value })}>
-                        {STATUSES.map(st => <option key={st}>{st}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <a href={item.product_url} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ textDecoration: 'none', padding: '4px 10px' }}>
-                        Open <ExternalLink size={12} />
-                      </a>
-                    </td>
-                    <td><button className="btn btn-danger" onClick={() => removeItem(item.id)}><Trash2 size={13} /></button></td>
-                  </tr>
-                );
-              })}
+              {includedItems.map((item, idx) => (
+                <tr key={item.id}>
+                  <td>{idx + 1}</td>
+                  <td>
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.product_name}
+                        onClick={() => openZoom(item)}
+                        style={{ width: 44, height: 50, objectFit: 'cover', borderRadius: 6, cursor: 'zoom-in' }}
+                      />
+                    ) : '—'}
+                  </td>
+                  <td><strong>{item.product_name}</strong></td>
+                  <td><span className="badge b-purple">{getCategoryGroup(item)}</span></td>
+                  <td><strong>{item.size}</strong></td>
+                  <td style={{ fontWeight: 700, color: 'var(--green)' }}>₹{Number(item.price_inr || 0).toLocaleString('en-IN')}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                      onClick={() => updateItem(item.id, { include_in_order: false })}
+                    >
+                      Remove from Order Sum
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {includedItems.length === 0 && (
+                <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>No items currently included in the Order Buy List sum.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
-      )}
+      </div>
 
       {/* Image Zoom Modal */}
       {zoomItem && (

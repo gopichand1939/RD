@@ -1016,6 +1016,7 @@ app.post('/api/email/send-manual', async (req, res) => {
 // ---------- Personal Shopping List ----------
 app.get('/api/shopping', async (req, res) => {
   try {
+    await pool.query('ALTER TABLE client_acquisition.shopping_items ADD COLUMN IF NOT EXISTS include_in_order BOOLEAN DEFAULT TRUE');
     const q = await pool.query('SELECT * FROM client_acquisition.shopping_items ORDER BY sort_order ASC, id ASC');
     res.json(q.rows);
   } catch (err) {
@@ -1064,8 +1065,9 @@ app.post('/api/shopping/extract', async (req, res) => {
         if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
       }
       if (/polo/i.test(product_name)) product_type = 'Polo T-Shirt';
+      else if (/t-?shirt|tee\b/i.test(product_name)) product_type = 'T-Shirt';
       else if (/shirt/i.test(product_name)) product_type = 'Shirt';
-      else if (/jean|trouser|pant/i.test(product_name)) product_type = 'Bottomwear';
+      else if (/jean|trouser|pant|chino|cargo|jogger/i.test(product_name)) product_type = 'Pants / Bottomwear';
       else if (/shoe|sneaker/i.test(product_name)) product_type = 'Footwear';
     } catch (_) {}
 
@@ -1125,9 +1127,10 @@ app.patch('/api/shopping/:id', async (req, res) => {
         size = COALESCE($5, size),
         image_url = COALESCE($6, image_url),
         status = COALESCE($7, status),
-        sort_order = COALESCE($8, sort_order)
-       WHERE id = $9 RETURNING *`,
-      [b.product_name, b.product_type, b.platform, b.price_inr !== undefined ? Number(b.price_inr) : null, b.size, b.image_url, b.status, b.sort_order, id]
+        sort_order = COALESCE($8, sort_order),
+        include_in_order = COALESCE($9, include_in_order)
+       WHERE id = $10 RETURNING *`,
+      [b.product_name, b.product_type, b.platform, b.price_inr !== undefined ? Number(b.price_inr) : null, b.size, b.image_url, b.status, b.sort_order, b.include_in_order !== undefined ? Boolean(b.include_in_order) : null, id]
     );
     if (q.rowCount === 0) return res.status(404).json({ error: 'Item not found' });
     res.json(q.rows[0]);
