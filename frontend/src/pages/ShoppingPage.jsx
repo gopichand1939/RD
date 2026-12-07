@@ -628,7 +628,6 @@ export default function ShoppingPage() {
                 <th>#</th>
                 <th>Image</th>
                 <th>Product Name</th>
-                <th>Category / Type</th>
                 <th>Size</th>
                 <th>Price (₹)</th>
                 <th>Action</th>
@@ -649,7 +648,6 @@ export default function ShoppingPage() {
                     ) : '—'}
                   </td>
                   <td title={item.product_name} style={{ whiteSpace: 'nowrap' }}><strong>{shortProductName(item.product_name, 2)}</strong></td>
-                  <td><span className="badge b-purple">{getCategoryGroup(item)}</span></td>
                   <td><strong>{item.size}</strong></td>
                   <td style={{ fontWeight: 700, color: 'var(--green)' }}>₹{Number(item.price_inr || 0).toLocaleString('en-IN')}</td>
                   <td>
