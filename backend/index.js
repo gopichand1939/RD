@@ -1092,8 +1092,10 @@ app.post('/api/shopping/extract', async (req, res) => {
           '';
       }
       if (!price_inr) {
+        const payP = html.match(/priceToPay[\s\S]{0,250}?a-price-whole[^>]*>([0-9,]+)/i);
+        const amtP = html.match(/"priceAmount"\s*:\s*([0-9]+(?:\.[0-9]{1,2})?)/i);
         const amzP = html.match(/class=["']a-price-whole["'][^>]*>([0-9,]+)/i);
-        const pm = amzP || html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
+        const pm = payP || amtP || amzP || html.match(/₹\s?([0-9,]+(?:\.[0-9]{1,2})?)/);
         if (pm) price_inr = Number(pm[1].replace(/,/g, '')) || 0;
       }
       if (!product_name || !image_url) {
