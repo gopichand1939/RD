@@ -6,7 +6,7 @@ import { buildOutreachTemplate, buildLinkedInTemplate } from './utils/outreachTe
 import {
   LayoutDashboard, Globe2, Flag, Factory, MapPin, Database, Microscope, ShieldCheck,
   Sparkles, Target, Wrench, MonitorPlay, Send, FileText, Kanban, BarChart3, Settings,
-  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle, ShoppingBag, Menu, X
+  RefreshCw, Plus, Search, Zap, CheckCircle2, AlertCircle, ShoppingBag, Menu, X, ArrowUp, ArrowDown
 } from 'lucide-react';
 
 const NAV = [
@@ -62,7 +62,15 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const h = (window.location.hash || '').replace(/^#\/?/, '').trim();
-      if (h && NAV.some(n => n.id === h)) setSection(h);
+      if (h && NAV.some(n => n.id === h)) {
+        setSection(h);
+      } else {
+        const saved = localStorage.getItem('rd_active_section');
+        if (saved && NAV.some(n => n.id === saved)) {
+          setSection(saved);
+          window.history.replaceState(null, '', `#${saved}`);
+        }
+      }
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -792,6 +800,57 @@ export default function App() {
           health={health}
         />
       )}
+
+      <div
+        style={{
+          position: 'fixed',
+          right: 14,
+          bottom: 18,
+          zIndex: 45,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <button
+          type="button"
+          className="btn"
+          aria-label="Scroll to top"
+          title="Scroll to top"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          style={{
+            width: 40,
+            height: 40,
+            padding: 0,
+            justifyContent: 'center',
+            borderRadius: '999px',
+            background: 'rgba(17, 24, 39, 0.92)',
+            borderColor: 'var(--accent)',
+            boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+          }}
+        >
+          <ArrowUp size={17} color="var(--accent)" />
+        </button>
+        <button
+          type="button"
+          className="btn"
+          aria-label="Scroll to bottom"
+          title="Scroll to bottom"
+          onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}
+          style={{
+            width: 40,
+            height: 40,
+            padding: 0,
+            justifyContent: 'center',
+            borderRadius: '999px',
+            background: 'rgba(17, 24, 39, 0.92)',
+            borderColor: 'var(--accent)',
+            boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+          }}
+        >
+          <ArrowDown size={17} color="var(--accent)" />
+        </button>
+      </div>
     </div>
   );
 }

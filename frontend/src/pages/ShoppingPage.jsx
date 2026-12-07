@@ -193,7 +193,22 @@ export default function ShoppingPage() {
   function openZoom(item) {
     setZoomItem(item);
     setZoomScale(1.6);
+    try { window.history.pushState({ modal: 'zoom' }, '', window.location.hash || '#shopping'); } catch (_) {}
   }
+
+  function openChart(item) {
+    setChartItem(item);
+    try { window.history.pushState({ modal: 'chart' }, '', window.location.hash || '#shopping'); } catch (_) {}
+  }
+
+  useEffect(() => {
+    const onPop = () => {
+      if (zoomItem) { setZoomItem(null); return; }
+      if (chartItem) { setChartItem(null); return; }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [zoomItem, chartItem]);
 
   const platforms = ['All', ...new Set(items.map(i => i.platform).filter(Boolean))];
   const filtered = items
@@ -290,7 +305,7 @@ export default function ShoppingPage() {
               type="button"
               className="btn"
               style={{ padding: '4px 10px', fontSize: '0.76rem' }}
-              onClick={() => setChartItem(item)}
+              onClick={() => openChart(item)}
             >
               <Ruler size={13} /> Size Chart
             </button>
@@ -584,7 +599,7 @@ export default function ShoppingPage() {
                           </select>
                         </td>
                         <td>
-                          <button type="button" className="btn" style={{ padding: '4px 8px', fontSize: '0.75rem' }} onClick={() => setChartItem(item)}>
+                          <button type="button" className="btn" style={{ padding: '4px 8px', fontSize: '0.75rem' }} onClick={() => openChart(item)}>
                             <Ruler size={12} /> Chart
                           </button>
                         </td>
